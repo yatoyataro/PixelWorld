@@ -1,0 +1,634 @@
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { PixelDialog } from './PixelDialog';
+import { useExternalLink } from './ExternalLinkProvider';
+import { PROFILE } from '../data/profile';
+import { PROJECTS, getCabinetLayout, type ProjectItem } from '../data/projects';
+import { CERTIFICATIONS } from '../data/certifications';
+import { GAMES_PLAYED, MANHWA_COLLECTION } from '../data/hobbies';
+
+interface TerminalModalProps {
+  open: boolean;
+  onClose: () => void;
+  onOpenProjectInCabinet: (projectId: string) => void;
+}
+
+interface CliActionChip {
+  label: string;
+  kind: 'external' | 'cabinet';
+  url?: string;
+  projectId?: string;
+}
+
+interface CliLine {
+  id: number;
+  kind: 'cmd' | 'out' | 'accent' | 'muted';
+  text: string;
+  actions?: CliActionChip[];
+}
+
+const BASE_COMMANDS = [
+  'help',
+  'about',
+  'projects',
+  'view',
+  'inspect',
+  'cat',
+  'show',
+  'skills',
+  'certs',
+  'hobbies',
+  'minchu',
+  'open',
+  'clear',
+];
+
+const WELCOME_LINES: CliLine[] = [
+  { id: 1, kind: 'accent', text: 'YATO-OS v3.0 // KOORUI BUILT-IN WORKSTATION TERMINAL' },
+  {
+    id: 2,
+    kind: 'out',
+    text: 'Type "help" for commands, or try "projects", "view cachedeck", "skills backend", or "hobbies games".',
+  },
+  {
+    id: 3,
+    kind: 'muted',
+    text: 'Tip: Use ↑/↓ for command history and Tab to autocomplete commands & project slugs.',
+  },
+];
+
+function findProject(query: string): ProjectItem | undefined {
+  const q = query.trim().toLowerCase();
+  if (!q) return undefined;
+  const num = Number(q);
+  if (Number.isInteger(num) && num >= 1 && num <= PROJECTS.length) {
+    return PROJECTS[num - 1];
+  }
+  return (
+    PROJECTS.find((p) => p.id.toLowerCase() === q || p.drawerCode.toLowerCase() === q) ??
+    PROJECTS.find(
+      (p) => p.id.toLowerCase().includes(q) || p.title.toLowerCase().includes(q)
+    )
+  );
+}
+
+export function TerminalModal({
+  open,
+  onClose,
+  onOpenProjectInCabinet,
+}: TerminalModalProps) {
+  const { requestExternalNavigation } = useExternalLink();
+  const [lines, setLines] = useState<CliLine[]>(WELCOME_LINES);
+  const [input, setInput] = useState('');
+  const [scanlines, setScanlines] = useState(true);
+  const [history, setHistory] = useState<string[]>([]);
+  const [historyCursor, setHistoryCursor] = useState(-1);
+
+  const nextId = useRef(20);
+  const outputRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (outputRef.current) {
+      outputRef.current.scrollTop = outputRef.current.scrollHeight;
+    }
+  }, [lines]);
+
+  const pushLines = (entries: Array<Omit<CliLine, 'id'>>) => {
+    setLines((prev) => [...prev, ...entries.map((e) => ({ id: nextId.current++, ...e }))]);
+  };
+
+  const renderProjectDossier = (p: ProjectItem) => {
+    const actions: CliActionChip[] = [
+      { label: 'GitHub Repo ↗', kind: 'external', url: p.repoUrl },
+      ...(p.liveUrl ? [{ label: 'Live Site ↗', kind: 'external' as const, url: p.liveUrl }] : []),
+      ...(p.downloadUrl
+        ? [{ label: p.downloadLabel ?? 'Download ↗', kind: 'external' as const, url: p.downloadUrl }]
+        : []),
+      { label: '[Open in Filing Cabinet]', kind: 'cabinet', projectId: p.id },
+    ];
+
+    pushLines([
+      {
+        kind: 'accent',
+        text: `=== ${p.drawerCode} :: ${p.title.toUpperCase()} [${p.lifecycle} · ${p.year}] ===`,
+      },
+      { kind: 'out', text: `Role    : ${p.role} (${p.type})` },
+      { kind: 'out', text: `Summary : ${p.overview}` },
+      { kind: 'out', text: `Stack   : ${p.stack.join(', ')}` },
+      { kind: 'accent', text: 'Highlights:' },
+      ...p.highlights.map((h) => ({ kind: 'out' as const, text: `  • ${h}` })),
+      { kind: 'muted', text: 'Quick actions:', actions },
+    ]);
+  };
+
+  const handleViewCommand = (argRaw: string) => {
+    const arg = argRaw.trim();
+    if (!arg) {
+      pushLines([
+        {
+          kind: 'out',
+          text: 'Usage: view <project|1-10> | view skill <tech> | view cert <name|1-3> | view hobby <name>',
+        },
+      ]);
+      return;
+    }
+
+    const lower = arg.toLowerCase();
+
+    // 1. view skill <tech>
+    if (lower.startsWith('skill ')) {
+      const techQ = arg.slice(6).trim().toLowerCase();
+      const matchingGroups = PROFILE.skills
+        .map((g) => ({
+          category: g.category,
+          matches: g.items.filter((i) => i.toLowerCase().includes(techQ)),
+        }))
+        .filter((g) => g.matches.length > 0);
+      const matchingProjects = PROJECTS.filter((p) =>
+        p.stack.some((t) => t.toLowerCase().includes(techQ))
+      );
+
+      if (matchingGroups.length === 0 && matchingProjects.length === 0) {
+        pushLines([{ kind: 'out', text: `No skill or project matched "${arg.slice(6).trim()}".` }]);
+        return;
+      }
+
+      pushLines([
+        { kind: 'accent', text: `=== SKILL TRACE :: ${arg.slice(6).trim().toUpperCase()} ===` },
+        ...(matchingGroups.length > 0
+          ? matchingGroups.map((g) => ({
+              kind: 'out' as const,
+              text: `  Category [${g.category}]: ${g.matches.join(', ')}`,
+            }))
+          : []),
+        {
+          kind: 'accent',
+          text: `Used in ${matchingProjects.length} project(s):`,
+        },
+        ...(matchingProjects.length > 0
+          ? matchingProjects.map((p) => ({
+              kind: 'out' as const,
+              text: `  • [${p.drawerCode}] ${p.title} (${p.year}) — type "view ${p.id}"`,
+            }))
+          : [{ kind: 'muted' as const, text: '  (Used across coursework/tooling outside indexed repos)' }]),
+      ]);
+      return;
+    }
+
+    // 2. view cert <name|id>
+    if (lower.startsWith('cert ')) {
+      const q = arg.slice(5).trim().toLowerCase();
+      const num = Number(q);
+      const cert =
+        Number.isInteger(num) && num >= 1 && num <= CERTIFICATIONS.length
+          ? CERTIFICATIONS[num - 1]
+          : CERTIFICATIONS.find(
+              (c) =>
+                c.id.toLowerCase().includes(q) ||
+                c.title.toLowerCase().includes(q) ||
+                c.issuer.toLowerCase().includes(q)
+            );
+      if (!cert) {
+        pushLines([
+          { kind: 'out', text: `No certificate matched "${arg.slice(5).trim()}". Try "certs" first.` },
+        ]);
+        return;
+      }
+      const actions: CliActionChip[] = cert.verifyUrl
+        ? [{ label: 'Verify Online ↗', kind: 'external', url: cert.verifyUrl }]
+        : [];
+      pushLines([
+        { kind: 'accent', text: `=== CERTIFICATE :: ${cert.title.toUpperCase()} ===` },
+        { kind: 'out', text: `Issuer  : ${cert.issuer}` },
+        { kind: 'out', text: `Date    : ${cert.date}` },
+        ...(cert.credentialId ? [{ kind: 'out' as const, text: `ID      : ${cert.credentialId}` }] : []),
+        { kind: 'out', text: `Summary : ${cert.summary}`, actions: actions.length ? actions : undefined },
+      ]);
+      return;
+    }
+
+    // 3. view hobby <name>
+    if (lower.startsWith('hobby ')) {
+      const q = arg.slice(6).trim().toLowerCase();
+      const manhwa = MANHWA_COLLECTION.find(
+        (m) => m.id.toLowerCase().includes(q) || m.title.toLowerCase().includes(q)
+      );
+      if (manhwa) {
+        pushLines([
+          { kind: 'accent', text: `=== ${manhwa.type.toUpperCase()} :: ${manhwa.title.toUpperCase()} ===` },
+          {
+            kind: 'out',
+            text: `Status : ${manhwa.status}${manhwa.chapters ? ` (${manhwa.chapters})` : ''}${manhwa.rating ? ` · ★ ${manhwa.rating}` : ''}`,
+          },
+          { kind: 'out', text: `Tags   : ${manhwa.tags.join(', ')}` },
+          { kind: 'out', text: `Notes  : ${manhwa.note}` },
+        ]);
+        return;
+      }
+      const game = GAMES_PLAYED.find(
+        (g) => g.id.toLowerCase().includes(q) || g.title.toLowerCase().includes(q)
+      );
+      if (game) {
+        pushLines([
+          { kind: 'accent', text: `=== GAME :: ${game.title.toUpperCase()} ===` },
+          { kind: 'out', text: `Genre  : ${game.genre}` },
+          { kind: 'out', text: `Vibe   : ${game.vibe}` },
+          { kind: 'out', text: `Tags   : ${game.tags.join(', ')}` },
+          { kind: 'out', text: `Notes  : ${game.note}` },
+        ]);
+        return;
+      }
+      pushLines([
+        {
+          kind: 'out',
+          text: `No hobby matched "${arg.slice(6).trim()}". Try "hobbies manhwa" or "hobbies games".`,
+        },
+      ]);
+      return;
+    }
+
+    // 4. Default: view project by slug, title, or 1-based number
+    const proj = findProject(arg);
+    if (proj) {
+      renderProjectDossier(proj);
+      return;
+    }
+
+    pushLines([
+      {
+        kind: 'out',
+        text: `Nothing matched "${arg}". Try "projects" then "view cachedeck" or "view 1", "view skill typescript", "view cert python", or "view hobby eleceed".`,
+      },
+    ]);
+  };
+
+  const runCommand = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+
+    setHistory((prev) => (prev[prev.length - 1] === trimmed ? prev : [...prev, trimmed]));
+    setHistoryCursor(-1);
+    pushLines([{ kind: 'cmd', text: `yato@pixelworld:~$ ${trimmed}` }]);
+
+    const [head, ...rest] = trimmed.split(/\s+/);
+    const cmd = head.toLowerCase();
+    const argStr = rest.join(' ');
+
+    switch (cmd) {
+      case 'help':
+        pushLines([
+          { kind: 'accent', text: 'AVAILABLE COMMANDS & ALIASES:' },
+          { kind: 'out', text: '  about                  - Developer bio, education & PhilHealth internship' },
+          { kind: 'out', text: '  projects               - Numbered + slugged list of all Active & Archived projects' },
+          { kind: 'out', text: '  view <name|id>         - Inspect full project dossier (aliases: inspect, cat, show)' },
+          { kind: 'out', text: '  view skill <tech>      - Show projects using a given technology' },
+          { kind: 'out', text: '  view cert <name|1-3>   - Show certificate details & verification link' },
+          { kind: 'out', text: '  view hobby <name>      - Show manhwa or game rating, tags & notes' },
+          { kind: 'out', text: '  skills [category]      - List skills (e.g. "skills backend", "skills languages")' },
+          { kind: 'out', text: '  certs                  - List framed certifications' },
+          { kind: 'out', text: '  hobbies [manhwa|games] - Browse bookshelf titles by category' },
+          { kind: 'out', text: '  minchu                 - Check on Minchu the silver tabby cat' },
+          { kind: 'out', text: '  open                   - Open external portfolio_terminal (with confirmation)' },
+          { kind: 'out', text: '  clear                  - Clear terminal output' },
+          {
+            kind: 'muted',
+            text: 'Examples: "view cachedeck", "view 2", "view skill typescript", "view hobby eleceed"',
+          },
+        ]);
+        break;
+
+      case 'about':
+        pushLines([
+          { kind: 'accent', text: `${PROFILE.fullName} — ${PROFILE.role}` },
+          { kind: 'out', text: `Location : ${PROFILE.location}` },
+          {
+            kind: 'out',
+            text: `Education: ${PROFILE.education[0].degree}, ${PROFILE.education[0].school} (${PROFILE.education[0].honors})`,
+          },
+          {
+            kind: 'out',
+            text: `Intern   : ${PROFILE.experience[0].role} @ ${PROFILE.experience[0].organization} (${PROFILE.experience[0].period})`,
+          },
+          { kind: 'out', text: `Email    : ${PROFILE.email}` },
+          {
+            kind: 'muted',
+            text: 'Profiles:',
+            actions: [
+              { label: 'GitHub ↗', kind: 'external', url: PROFILE.githubUrl },
+              { label: 'LinkedIn ↗', kind: 'external', url: PROFILE.linkedinUrl },
+              { label: 'Portfolio Terminal ↗', kind: 'external', url: PROFILE.terminalUrl },
+            ],
+          },
+        ]);
+        break;
+
+      case 'projects': {
+        const { cabinetCount, emptySlots } = getCabinetLayout(PROJECTS.length);
+        pushLines([
+          {
+            kind: 'accent',
+            text: `PROJECTS (${PROJECTS.length} total across ${cabinetCount} cabinets · ${emptySlots} empty slots):`,
+          },
+          ...PROJECTS.map((p, idx) => ({
+            kind: 'out' as const,
+            text: `  ${String(idx + 1).padStart(2, ' ')}. [${p.lifecycle.padEnd(8)}] ${p.title} (${p.year})  — slug: ${p.id}`,
+          })),
+          {
+            kind: 'muted',
+            text: 'Type "view <name|id>" (e.g. "view cachedeck" or "view 1") to inspect full details.',
+          },
+        ]);
+        break;
+      }
+
+      case 'view':
+      case 'inspect':
+      case 'cat':
+      case 'show':
+        handleViewCommand(argStr);
+        break;
+
+      case 'skills': {
+        const filter = argStr.trim().toLowerCase();
+        const groups = filter
+          ? PROFILE.skills.filter((g) => g.category.toLowerCase().includes(filter))
+          : PROFILE.skills;
+        if (groups.length === 0) {
+          pushLines([
+            {
+              kind: 'out',
+              text: `No skill category matched "${argStr}". Available: ${PROFILE.skills.map((g) => g.category).join(', ')}`,
+            },
+          ]);
+        } else {
+          pushLines([
+            { kind: 'accent', text: filter ? `TECHNICAL SKILLS (${filter.toUpperCase()}):` : 'TECHNICAL SKILLS:' },
+            ...groups.map((s) => ({
+              kind: 'out' as const,
+              text: `  ${s.category.padEnd(18)}: ${s.items.join(', ')}`,
+            })),
+            {
+              kind: 'muted',
+              text: 'Tip: Run "view skill <tech>" (e.g. "view skill typescript") to see which projects use it.',
+            },
+          ]);
+        }
+        break;
+      }
+
+      case 'certs':
+        pushLines([
+          { kind: 'accent', text: `CERTIFICATIONS (${CERTIFICATIONS.length}):` },
+          ...CERTIFICATIONS.map((c, idx) => ({
+            kind: 'out' as const,
+            text: `  ${idx + 1}. ${c.title} — ${c.issuer} (${c.date})`,
+          })),
+          {
+            kind: 'muted',
+            text: 'Tip: Run "view cert 1" or "view cert python" for credential details & verify links.',
+          },
+        ]);
+        break;
+
+      case 'hobbies': {
+        const sub = argStr.trim().toLowerCase();
+        if (sub === 'games') {
+          pushLines([
+            { kind: 'accent', text: `GAMES PLAYED (${GAMES_PLAYED.length}):` },
+            ...GAMES_PLAYED.map((g, i) => ({
+              kind: 'out' as const,
+              text: `  ${String(i + 1).padStart(2, ' ')}. ${g.title} (${g.genre})`,
+            })),
+            { kind: 'muted', text: 'Tip: Type "view hobby terraria" or "view hobby valheim" for notes.' },
+          ]);
+        } else if (sub === 'manhwa' || sub === 'manga') {
+          pushLines([
+            { kind: 'accent', text: `MANHWA & MANGA (${MANHWA_COLLECTION.length}):` },
+            ...MANHWA_COLLECTION.map((m, i) => ({
+              kind: 'out' as const,
+              text: `  ${String(i + 1).padStart(2, ' ')}. ${m.title} [${m.type}${m.chapters ? ` · ${m.chapters}` : ''}]`,
+            })),
+            { kind: 'muted', text: 'Tip: Type "view hobby eleceed" or "view hobby latna" for notes.' },
+          ]);
+        } else {
+          pushLines([
+            { kind: 'accent', text: 'HOBBY BOOKSHELF SUMMARY:' },
+            {
+              kind: 'out',
+              text: `  Games (${GAMES_PLAYED.length}) : ${GAMES_PLAYED.map((g) => g.title).join(', ')}`,
+            },
+            {
+              kind: 'out',
+              text: `  Manhwa (${MANHWA_COLLECTION.length}): ${MANHWA_COLLECTION.slice(0, 7).map((m) => m.title).join(', ')} + ${MANHWA_COLLECTION.length - 7} more`,
+            },
+            {
+              kind: 'muted',
+              text: 'Try "hobbies games", "hobbies manhwa", or "view hobby <name>".',
+            },
+          ]);
+        }
+        break;
+      }
+
+      case 'minchu':
+        pushLines([
+          { kind: 'accent', text: '  /\\_/\\   MINCHU STATUS: COZY & ALERT' },
+          { kind: 'out', text: ' ( o.o )  Coat: Silver-grey ticked tabby • Black collar w/ silver tag' },
+          { kind: 'out', text: '  > ^ <   Favorite spot: Cool ceramic floor tiles & sliding-door hideout' },
+        ]);
+        break;
+
+      case 'open':
+        requestExternalNavigation(PROFILE.terminalUrl, 'External Portfolio Terminal');
+        pushLines([
+          { kind: 'muted', text: 'Opened confirmation dialog for yatoyataro.github.io/portfolio_terminal/.' },
+        ]);
+        break;
+
+      case 'clear':
+        setLines(WELCOME_LINES);
+        break;
+
+      default:
+        pushLines([
+          { kind: 'out', text: `Command not found: "${cmd}". Type "help" for available commands.` },
+        ]);
+    }
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    runCommand(input);
+    setInput('');
+  };
+
+  const handleInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // ↑ / ↓ Command History
+    if (e.key === 'ArrowUp') {
+      if (history.length === 0) return;
+      e.preventDefault();
+      const nextCursor = historyCursor === -1 ? history.length - 1 : Math.max(0, historyCursor - 1);
+      setHistoryCursor(nextCursor);
+      setInput(history[nextCursor]);
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      if (historyCursor === -1) return;
+      e.preventDefault();
+      if (historyCursor + 1 >= history.length) {
+        setHistoryCursor(-1);
+        setInput('');
+      } else {
+        const nextCursor = historyCursor + 1;
+        setHistoryCursor(nextCursor);
+        setInput(history[nextCursor]);
+      }
+      return;
+    }
+
+    // Tab Autocomplete for commands, project slugs, skill categories & hobbies
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const raw = input.trimStart();
+      if (!raw) return;
+      const parts = raw.split(/\s+/);
+      if (parts.length === 1) {
+        const match = BASE_COMMANDS.find((c) => c.startsWith(parts[0].toLowerCase()));
+        if (match) setInput(match + (['view', 'inspect', 'cat', 'show'].includes(match) ? ' ' : ''));
+        return;
+      }
+
+      const cmd = parts[0].toLowerCase();
+      const last = parts[parts.length - 1].toLowerCase();
+
+      if (['view', 'inspect', 'cat', 'show'].includes(cmd)) {
+        if (parts.length === 2) {
+          const pool = ['skill', 'cert', 'hobby', ...PROJECTS.map((p) => p.id)];
+          const match = pool.find((item) => item.toLowerCase().startsWith(last));
+          if (match) setInput(`${parts[0]} ${match}${['skill', 'cert', 'hobby'].includes(match) ? ' ' : ''}`);
+        } else if (parts[1].toLowerCase() === 'skill') {
+          const skills = PROFILE.skills.flatMap((g) => g.items.map((s) => s.split(' ')[0].toLowerCase()));
+          const match = skills.find((s) => s.startsWith(last));
+          if (match) setInput(`${parts[0]} skill ${match}`);
+        } else if (parts[1].toLowerCase() === 'cert') {
+          const match = CERTIFICATIONS.find((c) => c.id.toLowerCase().startsWith(last));
+          if (match) setInput(`${parts[0]} cert ${match.id}`);
+        } else if (parts[1].toLowerCase() === 'hobby') {
+          const pool = [...MANHWA_COLLECTION.map((m) => m.id), ...GAMES_PLAYED.map((g) => g.id)];
+          const match = pool.find((h) => h.startsWith(last));
+          if (match) setInput(`${parts[0]} hobby ${match}`);
+        }
+      } else if (cmd === 'skills') {
+        const cats = ['languages', 'backend', 'frontend', 'testing'];
+        const match = cats.find((c) => c.startsWith(last));
+        if (match) setInput(`skills ${match}`);
+      } else if (cmd === 'hobbies') {
+        const cats = ['manhwa', 'games'];
+        const match = cats.find((c) => c.startsWith(last));
+        if (match) setInput(`hobbies ${match}`);
+      }
+    }
+  };
+
+  return (
+    <PixelDialog
+      open={open}
+      onClose={onClose}
+      title="KOORUI CRT WORKSTATION"
+      subtitle="Built-in interactive CLI • Type 'help' or 'view cachedeck'"
+      wide
+      headerExtra={
+        <button
+          type="button"
+          className="pixel-btn pixel-btn--subtle"
+          onClick={() =>
+            requestExternalNavigation(PROFILE.terminalUrl, 'External Portfolio Terminal')
+          }
+        >
+          Visit Portfolio Terminal ↗
+        </button>
+      }
+    >
+      <div className="crt-shell">
+        <div className="crt-bezel">
+          <div className={`crt-screen ${scanlines ? '' : 'crt-screen--clean'}`}>
+            <div className="crt-cli">
+              <div className="crt-cli__output" ref={outputRef}>
+                {lines.map((line) => (
+                  <div key={line.id} className={`crt-cli__line crt-cli__line--${line.kind}`}>
+                    <div>{line.text}</div>
+                    {line.actions && (
+                      <div className="crt-inline-actions">
+                        {line.actions.map((act) => (
+                          <button
+                            key={act.label}
+                            type="button"
+                            className="crt-action-chip"
+                            onClick={() => {
+                              if (act.kind === 'external' && act.url) {
+                                requestExternalNavigation(act.url, act.label);
+                              } else if (act.kind === 'cabinet' && act.projectId) {
+                                onOpenProjectInCabinet(act.projectId);
+                              }
+                            }}
+                          >
+                            {act.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="crt-cli__chips">
+                {['help', 'about', 'projects', 'view cachedeck', 'skills', 'certs', 'hobbies', 'minchu', 'clear'].map(
+                  (cmd) => (
+                    <button
+                      key={cmd}
+                      type="button"
+                      className="crt-chip"
+                      onClick={() => runCommand(cmd)}
+                    >
+                      {cmd}
+                    </button>
+                  )
+                )}
+              </div>
+
+              <form className="crt-cli__form" onSubmit={handleSubmit}>
+                <span className="crt-cli__prompt">yato@pixelworld:~$</span>
+                <input
+                  type="text"
+                  className="crt-cli__input"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={handleInputKeyDown}
+                  placeholder="type a command (Tab to autocomplete)..."
+                  aria-label="Local CLI command input"
+                />
+                <button type="submit" className="pixel-btn pixel-btn--accent">
+                  RUN
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <div className="crt-bezel__footer">
+            <span className="crt-bezel__brand">↑/↓ HISTORY · TAB AUTOCOMPLETE</span>
+            <div className="crt-bezel__right">
+              <button
+                type="button"
+                className="crt-footer-link"
+                onClick={() => setScanlines((s) => !s)}
+                aria-pressed={scanlines}
+              >
+                CRT SCANLINES: {scanlines ? 'ON' : 'OFF'}
+              </button>
+              <span className="crt-bezel__led" aria-hidden="true" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </PixelDialog>
+  );
+}

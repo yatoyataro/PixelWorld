@@ -1,0 +1,78 @@
+export interface AtlasFrame {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  footX: number;
+  footY: number;
+  footOffsetX: number;
+  footOffsetY: number;
+  bodyH: number;
+}
+
+export interface PlayerAtlas {
+  image: string;
+  width: number;
+  height: number;
+  colorType: number;
+  refHeight: number;
+  rowCount: number;
+  rows: AtlasFrame[][];
+}
+
+export type PortraitMood =
+  | 'neutral'
+  | 'smile'
+  | 'question'
+  | 'alert'
+  | 'annoyed'
+  | 'sweat'
+  | 'thinking'
+  | 'sparkle'
+  | 'wave'
+  | 'sleepy';
+
+/**
+ * Dialogue-only portrait coordinates (0-indexed rows 6 & 7 of player-sheet.png).
+ * Rows 6 & 7 are NEVER rendered as in-world floor sprites.
+ */
+export const PORTRAIT_MOOD_SPEC: Record<PortraitMood, { row: number; col: number }> = {
+  neutral: { row: 7, col: 0 },
+  smile: { row: 7, col: 1 },
+  question: { row: 7, col: 2 },
+  alert: { row: 7, col: 3 },
+  annoyed: { row: 7, col: 4 },
+  sweat: { row: 7, col: 5 },
+  thinking: { row: 7, col: 6 },
+  sparkle: { row: 7, col: 7 },
+  wave: { row: 7, col: 8 },
+  sleepy: { row: 6, col: 8 },
+};
+
+const ATLAS_URL = './assets/sprites/characters/player-atlas.json';
+const SHEET_URL = './assets/sprites/characters/player-sheet.png';
+
+let atlasPromise: Promise<PlayerAtlas> | null = null;
+let sheetImagePromise: Promise<HTMLImageElement> | null = null;
+
+export function loadPlayerAtlas(): Promise<PlayerAtlas> {
+  if (!atlasPromise) {
+    atlasPromise = fetch(ATLAS_URL).then((res) => {
+      if (!res.ok) throw new Error(`Failed to load ${ATLAS_URL}: HTTP ${res.status}`);
+      return res.json() as Promise<PlayerAtlas>;
+    });
+  }
+  return atlasPromise;
+}
+
+export function loadPlayerSheetImage(): Promise<HTMLImageElement> {
+  if (!sheetImagePromise) {
+    sheetImagePromise = new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = (err) => reject(err);
+      img.src = SHEET_URL;
+    });
+  }
+  return sheetImagePromise;
+}

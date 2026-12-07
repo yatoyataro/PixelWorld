@@ -1,0 +1,163 @@
+import { useEffect, useState } from 'react';
+import type { PortraitMood } from '../world/playerAtlas';
+import { PlayerPortrait } from './PlayerPortrait';
+
+export const DEFAULT_HELPER_TEXT =
+  'Welcome to my cozy setup! Walk with WASD / Arrow keys (Shift to sprint) or click any object to explore my portfolio.';
+
+interface DialogueBoxProps {
+  speaker: string;
+  text: string;
+  isCat?: boolean;
+  mood?: PortraitMood;
+  isTemporary: boolean;
+  minimized: boolean;
+  onToggleMinimize: () => void;
+  onDismissTemp: () => void;
+  nearbyTarget: { id: string; label: string; actionHint: string } | null;
+  onInteractNearby: () => void;
+}
+
+export function DialogueBox({
+  speaker,
+  text,
+  isCat = false,
+  mood = 'wave',
+  isTemporary,
+  minimized,
+  onToggleMinimize,
+  onDismissTemp,
+  nearbyTarget,
+  onInteractNearby,
+}: DialogueBoxProps) {
+  const [visibleChars, setVisibleChars] = useState(text.length);
+
+  useEffect(() => {
+    if (!isTemporary) {
+      setVisibleChars(text.length);
+      return;
+    }
+    setVisibleChars(0);
+    if (!text) return;
+    const id = window.setInterval(() => {
+      setVisibleChars((prev) => {
+        if (prev >= text.length) {
+          window.clearInterval(id);
+          return prev;
+        }
+        return prev + 2;
+      });
+    }, 16);
+    return () => window.clearInterval(id);
+  }, [text, isTemporary]);
+
+  if (minimized && !isTemporary) {
+    return (
+      <div className="dialogue-minimized">
+        {nearbyTarget && (
+          <button
+            type="button"
+            className="pixel-btn pixel-btn--accent"
+            onClick={onInteractNearby}
+          >
+            [E] {nearbyTarget.actionHint}
+          </button>
+        )}
+        <button
+          type="button"
+          className="pixel-btn pixel-btn--subtle"
+          onClick={onToggleMinimize}
+          aria-label="Show dialogue bar"
+        >
+          💬 Show Bar
+        </button>
+      </div>
+    );
+  }
+
+  const shown = text.slice(0, visibleChars);
+  const finished = visibleChars >= text.length;
+
+  const handleBoxClick = () => {
+    if (!finished) {
+      setVisibleChars(text.length);
+    } else if (isTemporary) {
+      onDismissTemp();
+    }
+  };
+
+  return (
+    <aside className="dialogue-wrap" aria-live="polite">
+      <div
+        className={`dialogue-box ${isTemporary ? 'dialogue-box--active' : 'dialogue-box--slim'}`}
+        onClick={handleBoxClick}
+      >
+        {isTemporary && (
+          <div className="dialogue-box__portrait-wrap">
+            {isCat ? (
+              <div className="dialogue-box__cat-avatar" aria-hidden="true">
+                <span>🐾</span>
+              </div>
+            ) : (
+              <PlayerPortrait mood={mood} className="dialogue-box__portrait" />
+            )}
+          </div>
+        )}
+
+        <div className="dialogue-box__content">
+          {isTemporary && (
+            <div className="dialogue-box__top">
+              <span className={`dialogue-box__speaker ${isCat ? 'dialogue-box__speaker--cat' : ''}`}>
+                {speaker}
+              </span>
+              <span className="dialogue-box__controls-hint">Click to dismiss</span>
+            </div>
+          )}
+          <p className="dialogue-box__text">{shown}</p>
+        </div>
+
+        <div className="dialogue-box__right">
+          {nearbyTarget && (
+            <button
+              type="button"
+              className="pixel-btn pixel-btn--accent dialogue-box__action"
+              onClick={(e) => {
+                e.stopPropagation();
+                onInteractNearby();
+              }}
+            >
+              [E] {nearbyTarget.actionHint}
+            </button>
+          )}
+          {isTemporary ? (
+            <button
+              type="button"
+              className="dialogue-box__mini-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDismissTemp();
+              }}
+              aria-label="Dismiss dialogue"
+              title="Dismiss"
+            >
+              ✕
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="dialogue-box__mini-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleMinimize();
+              }}
+              aria-label="Hide dialogue bar"
+              title="Hide bar"
+            >
+              ▾
+            </button>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+}

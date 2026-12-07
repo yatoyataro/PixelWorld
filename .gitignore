@@ -1,0 +1,18 @@
+# Local private reference materials (NEVER commit or push)
+references/
+image references/
+
+# Build & dependencies
+node_modules/
+dist/
+
+# Environment & local secrets
+.env
+.env.*
+*.local
+
+# OS temp & metadata files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
