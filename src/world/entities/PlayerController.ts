@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { loadPixelTexture } from '../pixelTexture';
+import {
+  loadPixelTexture,
+  disposeUnmanagedTexture,
+  createMissingTextureCanvas,
+} from '../pixelTexture';
 import { loadPlayerAtlas, type AtlasFrame, type PlayerAtlas } from '../playerAtlas';
 
 export interface PlayerMoveTarget {
@@ -203,8 +207,42 @@ export class PlayerController {
         this.applyCurrentFrame();
       })
       .catch((err) => {
-        console.error('[PlayerController] Failed to load player-atlas.json:', err);
+        console.error('[PlayerController] Failed to load player-atlas.json — retrying once:', err);
+        window.setTimeout(() => {
+          loadPlayerAtlas()
+            .then((atlas) => {
+              this.atlas = atlas;
+              this.mesh.visible = true;
+              this.applyCurrentFrame();
+            })
+            .catch((retryErr) => {
+              console.error(
+                '[PlayerController] player-atlas.json unavailable — showing missing-texture fallback.',
+                retryErr
+              );
+              this.showMissingTextureFallback();
+            });
+        }, 1500);
       });
+  }
+
+  /**
+   * Last-resort visibility: instead of an invisible player when the atlas is
+   * gone, render a magenta checker silhouette (classic missing-texture art).
+   */
+  private fallbackTexture?: THREE.CanvasTexture;
+
+  private showMissingTextureFallback() {
+    const tex = new THREE.CanvasTexture(createMissingTextureCanvas());
+    this.fallbackTexture = tex;
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    (this.mesh.material as THREE.MeshStandardMaterial).map = tex;
+    this.mesh.scale.set(0.9, STANDING_WORLD_HEIGHT * 0.78, 1);
+    this.mesh.position.set(0, STANDING_WORLD_HEIGHT * 0.39, 0);
+    this.mesh.visible = true;
   }
 
   /**
@@ -504,5 +542,20 @@ export class PlayerController {
 
     this.applyCurrentFrame();
     this.group.position.set(this.x, 0, this.z);
+  }
+
+  /**
+   * Releases every GPU resource this controller owns: the cloned player-sheet
+   * texture, the body mesh, and the contact shadow. Shared cache originals
+   * (shadow-ellipse) are intentionally left alive.
+   */
+  dispose() {
+    disposeUnmanagedTexture(this.texture);
+    // The missing-texture silhouette swaps in its own canvas texture; release it too.
+    this.fallbackTexture?.dispose();
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.shadow.geometry.dispose();
+    (this.shadow.material as THREE.Material).dispose();
   }
 }

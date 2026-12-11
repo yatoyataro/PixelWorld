@@ -19,11 +19,8 @@ function copyIfExists(src, dest) {
   console.log(`[sync-references] Copied -> ${path.relative(root, dest)}`);
 }
 
-// 1. CV PDF & Portrait
-copyIfExists(
-  path.join(refs, 'certifications', 'Dwight_Jairo_Pingul_CV.pdf'),
-  path.join(pub, 'Dwight_Jairo_Pingul_CV.pdf')
-);
+// 1. Portrait. The CV is NOT synced to public/ in plain form — it ships
+// password-locked via `npm run assets:cv` (scripts/protect-cv.mjs).
 copyIfExists(
   path.join(refs, 'character-me-myself-reference', 'portrait-profile-photo.jpg'),
   path.join(pub, 'portrait-profile-photo.jpg')

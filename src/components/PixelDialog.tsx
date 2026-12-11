@@ -90,7 +90,6 @@ export function PixelDialog({
               type="submit"
               className="pixel-btn pixel-btn--danger"
               aria-label={`Close ${title}`}
-              autoFocus
             >
               [ESC] ✕
             </button>

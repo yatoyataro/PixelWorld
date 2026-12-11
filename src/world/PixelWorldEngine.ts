@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import type { InteractableDef, ModalType, ZoneDefinition } from '../data/zones';
+import { PPU, type InteractableDef, type ModalType, type ZoneDefinition } from '../data/zones';
 import type { PortraitMood } from './playerAtlas';
-import { BEDROOM_ZONE, PPU } from './zones/bedroomZone';
-import { SpriteSheetAnimator, loadPixelTexture } from './pixelTexture';
+import { BEDROOM_ZONE } from './zones/bedroomZone';
+import { getZoneById } from './zones/zoneRegistry';
+import { SpriteSheetAnimator, loadPixelTexture, disposeUnmanagedTexture } from './pixelTexture';
 import { PlayerController } from './entities/PlayerController';
-import { MinchuAI } from './entities/MinchuAI';
+import { MinchuAI, MINCHU_BADGE_Y, MINCHU_CLICK_HEADROOM_UV_Y } from './entities/MinchuAI';
 
 export interface EngineCallbacks {
   onOpenModal: (modal: ModalType) => void;
@@ -26,7 +27,18 @@ interface AnimatedPropEntry {
   foregroundFade?: boolean;
   currentOpacity: number;
   baseEmissive: THREE.Color;
+  glow?: {
+    light: THREE.PointLight;
+    baseIntensity: number;
+    pulseAmp: number;
+    pulseSpeed: number;
+    phase: number;
+  };
 }
+
+// Once the player has moved this far from where they interacted, the dialogue
+// is considered abandoned (App clears the temporary dialogue box).
+const WALK_AWAY_DISTANCE = 1.55;
 
 function moodForInteractable(id: string): PortraitMood {
   switch (id) {
@@ -61,8 +73,6 @@ export class PixelWorldEngine {
   private readonly clickableMeshes: THREE.Object3D[] = [];
   private readonly floorPlane: THREE.Mesh;
   private readonly interactBadge: THREE.Mesh;
-  private readonly monitorLight: THREE.PointLight;
-  private readonly pcGlowLight: THREE.PointLight;
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
@@ -103,30 +113,39 @@ export class PixelWorldEngine {
     this.camera.position.set(0, zone.camera.y, zone.camera.z);
     this.camera.lookAt(0, zone.camera.lookY, -1.2);
 
-    const ambient = new THREE.AmbientLight('#fff4e8', 2.45);
+    // Room-level lighting is zone-owned data (falls back to cozy studio defaults).
+    const lighting = this.zone.lighting ?? {
+      ambient: { color: '#fff4e8', intensity: 2.45 },
+      directional: { color: '#ffe9cc', intensity: 0.85, position: [-1.5, 9.5, 6.5] as const },
+    };
+    const ambient = new THREE.AmbientLight(lighting.ambient.color, lighting.ambient.intensity);
     this.scene.add(ambient);
 
-    const overhead = new THREE.DirectionalLight('#ffe9cc', 0.85);
-    overhead.position.set(-1.5, 9.5, 6.5);
+    const overhead = new THREE.DirectionalLight(
+      lighting.directional.color,
+      lighting.directional.intensity
+    );
+    overhead.position.set(...lighting.directional.position);
     this.scene.add(overhead);
 
-    this.monitorLight = new THREE.PointLight('#5ce1e6', 2.1, 6.2, 1.6);
-    this.monitorLight.position.set(0.22, 2.95, -1.2);
-    this.scene.add(this.monitorLight);
-
-    this.pcGlowLight = new THREE.PointLight('#ff8a3d', 1.15, 4.4, 1.8);
-    this.pcGlowLight.position.set(2.75, 1.35, -1.2);
-    this.scene.add(this.pcGlowLight);
+    // Prop glow lights (castGlowColor) are created in buildSpriteProps.
 
     this.floorPlane = this.buildRoomArchitecture();
     this.buildSpriteProps();
 
-    // Compact, crisp floating [E] badge (never intercepts clicks meant for props behind it)
+    // Compact, crisp floating [E] badge (never intercepts clicks meant for props
+    // behind it). Depth-tested on purpose: the depth buffer tucks it behind
+    // whatever is closer to the camera — so when you stand in front of Minchu
+    // it hides behind your character, and when you're behind her it floats in
+    // front. renderOrder only sequences the draw; depth decides visibility.
+    // Wall-prop badges all sit above the player's 2.58u head, so they stay
+    // readable; foreground-fade props drop depthWrite when faded, so the badge
+    // shows through them as you step behind to reach the cat.
     const badgeTex = loadPixelTexture('./assets/sprites/ui/interact-badge.png');
     const badgeMat = new THREE.MeshBasicMaterial({
       map: badgeTex,
       alphaTest: 0.5,
-      depthTest: false,
+      depthTest: true,
     });
     this.interactBadge = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.43), badgeMat);
     this.interactBadge.visible = false;
@@ -156,6 +175,15 @@ export class PixelWorldEngine {
 
     this.lastTime = performance.now();
     this.loop(this.lastTime);
+
+    // Dev-only inspection hook for browser repro/debug tooling (Playwright etc.):
+    // exposes the live engine so test scripts can place the player, project world
+    // coordinates to screen, and trace the pick/walk/trigger chain. Statically
+    // stripped from production builds — import.meta.env.DEV is false there.
+    const devEnv = (import.meta as unknown as { env?: { DEV?: boolean } }).env;
+    if (devEnv?.DEV) {
+      (window as unknown as Record<string, unknown>).__pixelDebug = { engine: this };
+    }
   }
 
   private computeResponsiveFov(aspect: number): number {
@@ -229,8 +257,8 @@ export class PixelWorldEngine {
   }
 
   private buildRoomArchitecture(): THREE.Mesh {
-    const { width, height, depth, backZ } = this.zone;
-    const leftEdge = -9.6;
+    const { width, height, depth, backZ, leftWallX } = this.zone;
+    const leftEdge = leftWallX;
     const centerX = leftEdge + width / 2;
 
     const wallTex = loadPixelTexture('./assets/sprites/room/wall-plaster.png', {
@@ -371,11 +399,7 @@ export class PixelWorldEngine {
         this.clickableMeshes.push(mesh);
       }
 
-      if (
-        def.y === 0 &&
-        def.id !== 'sliding-glass-door' &&
-        def.id !== 'wall-outlet-stickers'
-      ) {
+      if (def.y === 0 && !def.noGroundShadow) {
         const sMesh = new THREE.Mesh(
           new THREE.PlaneGeometry(w * 0.85, Math.min(0.8, w * 0.28)),
           new THREE.MeshBasicMaterial({
@@ -388,6 +412,26 @@ export class PixelWorldEngine {
         sMesh.rotation.x = -Math.PI / 2;
         sMesh.position.set(def.x, 0.009, def.z - 0.12);
         this.scene.add(sMesh);
+      }
+
+      // Emissive glow from data: each castGlowColor prop owns a pulsing PointLight.
+      let glow: AnimatedPropEntry['glow'];
+      if (def.castGlowColor) {
+        const glowLight = new THREE.PointLight(
+          def.castGlowColor,
+          def.castGlowIntensity ?? 1.6,
+          def.castGlowRadius ?? 5,
+          def.castGlowDecay ?? 1.7
+        );
+        glowLight.position.set(def.x, def.castGlowY ?? def.y + h / 2, def.z + 0.78);
+        this.scene.add(glowLight);
+        glow = {
+          light: glowLight,
+          baseIntensity: glowLight.intensity,
+          pulseAmp: def.castGlowPulseAmp ?? 0.12,
+          pulseSpeed: def.castGlowPulseSpeed ?? 4.2,
+          phase: this.props.length * 1.7,
+        };
       }
 
       this.props.push({
@@ -403,6 +447,7 @@ export class PixelWorldEngine {
         foregroundFade: def.foregroundFade,
         currentOpacity: 1,
         baseEmissive: new THREE.Color('#000000'),
+        glow,
       });
     }
   }
@@ -444,13 +489,14 @@ export class PixelWorldEngine {
 
     const catDist = Math.hypot(this.player.x - this.minchu.x, this.player.z - this.minchu.z);
     if (catDist <= 1.75 && (!best || catDist < best.dist)) {
-      const offsetX = this.minchu.x >= this.player.x ? 0.38 : -0.38;
       best = {
         id: 'minchu',
         label: 'Minchu',
         actionHint: 'Pet Minchu',
-        x: this.minchu.x + offsetX,
-        badgeY: 1.48,
+        // Centered on the cat, just above her head; depth-tested so it tucks
+        // behind the player when they stand in front of her (see badgeMat).
+        x: this.minchu.x,
+        badgeY: MINCHU_BADGE_Y,
         z: this.minchu.z,
         dist: catDist,
       };
@@ -462,9 +508,39 @@ export class PixelWorldEngine {
   private triggerInteractable(def: InteractableDef) {
     this.player.triggerInteract(def.x, def.z, false);
     this.lastInteractedPos = { x: this.player.x, z: this.player.z };
-    this.callbacks.onDialogue('Yato', def.dialogue, false, moodForInteractable(def.id));
+
+    // Zone exits: if the linked target zone is not registered yet, interacting
+    // surfaces the exit's lockedMessage. Once zone transitions land (zone 2),
+    // a registered target takes the real transition path instead.
+    let dialogue = def.dialogue;
+    const exit = def.exitId ? this.zone.exits.find((e) => e.id === def.exitId) : undefined;
+    if (exit) {
+      const targetZone = getZoneById(exit.targetZoneId);
+      if (!targetZone) {
+        dialogue = exit.lockedMessage ?? 'This exit is still under construction.';
+      } else {
+        // Seam: target zone exists in the registry but transitions are future work.
+        console.warn(
+          `[PixelWorldEngine] Zone "${exit.targetZoneId}" is registered, but zone transitions are not implemented yet.`
+        );
+      }
+    }
+
+    this.callbacks.onDialogue('Yato', dialogue, false, moodForInteractable(def.id));
     if (def.modal) {
-      this.callbacks.onOpenModal(def.modal);
+      // Defer the modal open to a fresh task. Modals are native <dialog closedby="any">,
+      // and when a trigger fires synchronously inside the canvas pointerup handler
+      // (clicking a prop at instant-trigger range) the dialog would open before the
+      // browser's light-dismiss pass for that very pointer interaction — which then
+      // reads the outside pointerdown/up pair as an outside click, fires `cancel`,
+      // and closes the dialog the same millisecond it opened. Deferring runs after
+      // all default actions of the pointer interaction are fully processed, so the
+      // dialog stays. Keyboard, walk-arrival and touch A-button paths are unaffected
+      // (no pointer interaction pending), and a 0 ms delay is imperceptible.
+      const modal = def.modal;
+      window.setTimeout(() => {
+        if (!this.disposed && !this.paused) this.callbacks.onOpenModal(modal);
+      }, 0);
     }
   }
 
@@ -545,8 +621,8 @@ export class PixelWorldEngine {
     for (const hit of propHits) {
       const id = hit.object.userData?.interactableId as string | undefined;
       if (!id) continue;
-      // Minchu's 32x24 frame has transparent space in the upper ~32% (for heart/zZz icons)
-      if (id === 'minchu' && hit.uv && hit.uv.y > 0.68) {
+      // Minchu's Cairo frame has transparent upper headroom (heart/zZz icon space) — clicks pass through.
+      if (id === 'minchu' && hit.uv && hit.uv.y > MINCHU_CLICK_HEADROOM_UV_Y) {
         continue;
       }
       return id;
@@ -592,7 +668,10 @@ export class PixelWorldEngine {
       e.clientY - this.pointerDownPos.y
     );
     this.pointerDownPos = null;
-    if (dragDist > 14) return; // ignore accidental drags
+    if (dragDist > 14) {
+      this.pendingInteractionTarget = null; // drag cancelled — clear pending target
+      return;
+    }
 
     this.updatePointer(e);
 
@@ -631,17 +710,25 @@ export class PixelWorldEngine {
 
     const dt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
+
+    // Pause semantics (deliberate, see .notes/04 M7): pause only happens while
+    // a modal covers the scene, so the room holds exactly as it was — no
+    // updates, no render, CPU/GPU drop to ~zero. The rAF tick keeps running and
+    // lastTime stays fresh (dt never accumulates), and `elapsed` freezes so
+    // animation phases resume seamlessly on unpause.
+    if (this.paused) return;
+
     this.elapsed += dt;
 
     this.player.update(dt, this.paused);
-    this.minchu.update(dt);
+    this.minchu.update(dt, this.player.x, this.player.z);
 
     if (this.lastInteractedPos && !this.paused) {
       const movedDist = Math.hypot(
         this.player.x - this.lastInteractedPos.x,
         this.player.z - this.lastInteractedPos.z
       );
-      if (movedDist > 1.55) {
+      if (movedDist > WALK_AWAY_DISTANCE) {
         this.lastInteractedPos = null;
         this.callbacks.onPlayerWalkedAway();
       }
@@ -653,6 +740,12 @@ export class PixelWorldEngine {
       p.animator?.update(dt);
       if (p.swayAmp && p.swaySpeed) {
         p.mesh.position.x = p.baseX + Math.sin(this.elapsed * p.swaySpeed) * p.swayAmp;
+      }
+
+      if (p.glow) {
+        p.glow.light.intensity =
+          p.glow.baseIntensity *
+          (1 + p.glow.pulseAmp * Math.sin(this.elapsed * p.glow.pulseSpeed + p.glow.phase));
       }
 
       if (p.interactableId) {
@@ -689,9 +782,6 @@ export class PixelWorldEngine {
       }
     }
 
-    this.monitorLight.intensity = 1.95 + Math.sin(this.elapsed * 3.2) * 0.22;
-    this.pcGlowLight.intensity = 1.05 + Math.sin(this.elapsed * 5.4) * 0.14;
-
     const nearest = this.getNearestInteractable();
     const nextId = nearest?.id ?? null;
     if (nextId !== this.activeInteractableId) {
@@ -703,7 +793,7 @@ export class PixelWorldEngine {
 
     const hoveredTarget =
       this.hoveredInteractableId === 'minchu'
-        ? { id: 'minchu', x: this.minchu.x + 0.38, badgeY: 1.48, z: this.minchu.z }
+        ? { id: 'minchu', x: this.minchu.x, badgeY: MINCHU_BADGE_Y, z: this.minchu.z }
         : this.zone.interactables.find((i) => i.id === this.hoveredInteractableId);
 
     const badgeTarget = hoveredTarget ?? nearest;
@@ -738,6 +828,29 @@ export class PixelWorldEngine {
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
+
+    // Release GPU resources: entities own their meshes/cloned textures; the
+    // scene traversal catches everything built here (walls, floor, ceiling,
+    // volume boxes, prop shadows, the [E] badge). Geometry/material disposal
+    // is idempotent, so overlap with entity disposes is harmless.
+    this.player.dispose();
+    this.minchu.dispose();
+    for (const p of this.props) {
+      p.animator?.dispose();
+    }
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (!mat) return;
+      const mats = Array.isArray(mat) ? mat : [mat];
+      for (const m of mats) {
+        m.dispose();
+        const map = (m as THREE.MeshStandardMaterial).map;
+        if (map) disposeUnmanagedTexture(map);
+      }
+    });
+
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

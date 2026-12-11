@@ -66,9 +66,9 @@ async function fetchMissingManhwa() {
       console.warn(`[WARN] No cover found for ${item.id} (${item.search})`);
       continue;
     }
-    const dest = path.join(root, 'public', 'assets', 'hobbies', 'manhwa', `${item.id}.jpg`);
+    const dest = path.join(root, 'public', 'assets', 'manhwa', `${item.id}.jpg`);
     const bytes = await downloadFile(url, dest);
-    console.log(`[OK] hobbies/manhwa/${item.id}.jpg (${bytes}B) <- ${match.title.english || match.title.romaji}`);
+    console.log(`[OK] manhwa/${item.id}.jpg (${bytes}B) <- ${match.title.english || match.title.romaji}`);
   }
 }
 

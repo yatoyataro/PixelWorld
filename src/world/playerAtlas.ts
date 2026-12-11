@@ -57,10 +57,16 @@ let sheetImagePromise: Promise<HTMLImageElement> | null = null;
 
 export function loadPlayerAtlas(): Promise<PlayerAtlas> {
   if (!atlasPromise) {
-    atlasPromise = fetch(ATLAS_URL).then((res) => {
-      if (!res.ok) throw new Error(`Failed to load ${ATLAS_URL}: HTTP ${res.status}`);
-      return res.json() as Promise<PlayerAtlas>;
-    });
+    atlasPromise = fetch(ATLAS_URL)
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to load ${ATLAS_URL}: HTTP ${res.status}`);
+        return res.json() as Promise<PlayerAtlas>;
+      })
+      .catch((err) => {
+        // Don't cache rejections — a later call may retry (e.g. transient 404 during deploy).
+        atlasPromise = null;
+        throw err;
+      });
   }
   return atlasPromise;
 }
@@ -70,7 +76,11 @@ export function loadPlayerSheetImage(): Promise<HTMLImageElement> {
     sheetImagePromise = new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
-      img.onerror = (err) => reject(err);
+      img.onerror = (err) => {
+        // Don't cache rejections — a later call may retry.
+        sheetImagePromise = null;
+        reject(err);
+      };
       img.src = SHEET_URL;
     });
   }

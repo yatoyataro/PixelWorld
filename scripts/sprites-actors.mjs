@@ -1,6 +1,30 @@
 import path from 'node:path';
 import { PixelCanvas } from './pixel-canvas.mjs';
 
+// ⚠️  HISTORICAL — DO NOT RUN, DO NOT WIRE INTO npm scripts. ⚠️
+//
+// This was the original 2025-era actor generator. Nothing imports it
+// (generateActorSprites is an unused export) and that is intentional:
+//
+//   * makePlayerSheet emits a 192x192 4-row sheet — but the committed
+//     characters/player-sheet.png is hand-authored 1240x1268 8-row art, and the
+//     whole engine depends on that contract: player-atlas.json (built by
+//     analyze-player-sheet.mjs from the committed sheet), PlayerController CLIPS
+//     (rows 0-5 full-body + rows 6-7 portraits), PORTRAIT_MOOD_SPEC, and the
+//     verify-assets.mjs atlas assertions. Running this against the repo would
+//     break portraits, animation, and CI in one stroke.
+//   * makePlayerPortrait (48x48) matches the committed characters/
+//     player-portrait.png — generated from here once, manually, before the
+//     custom player sheet replaced the player rows.
+//   * makeMinchuSheet (192x120) is SUPERSEDED since 2026-12-11: Minchu now uses
+//     the Cairo art pack (references/cairo-extracted/), converted to a
+//     192x168 32-color pixel-art sheet by scripts/convert-minchu-cairo.mjs.
+//     The drawMinchu* functions below no longer feed the committed sprite.
+//
+// Kept only as reference for Minchu art revisions. If you ever rework the
+// player sprite, the real pipeline is: hand-edit player-sheet.png → npm run
+// assets:atlas → npm run assets:portrait. See .notes/06-asset-pipeline.md.
+
 const OUT = '#181322';
 const OUT_WARM = '#2d2138';
 

@@ -205,7 +205,7 @@ export const MANHWA_COLLECTION: ManhwaItem[] = [
     tags: ['Action', 'Fantasy', 'Meta-Fiction'],
     spineColor: '#1f2638',
     accentColor: '#8be9fd',
-    coverUrl: './assets/hobbies/manhwa/orv.jpg',
+    coverUrl: './assets/manhwa/orv.jpg',
     note: 'Tracked on MyAnimeList — iconic constellation system & unforgettable narrative arcs.',
   },
   {
@@ -218,7 +218,7 @@ export const MANHWA_COLLECTION: ManhwaItem[] = [
     tags: ['Sports', 'Psychological', 'Shounen'],
     spineColor: '#1a4299',
     accentColor: '#66d9ff',
-    coverUrl: './assets/hobbies/manhwa/blue-lock.jpg',
+    coverUrl: './assets/manhwa/blue-lock.jpg',
     note: 'Pure egoist striker intensity — tracked at 296+ chapters on MAL.',
   },
   {
@@ -231,7 +231,7 @@ export const MANHWA_COLLECTION: ManhwaItem[] = [
     tags: ['Isekai', 'Action', 'Comedy'],
     spineColor: '#8c4e26',
     accentColor: '#f5c84c',
-    coverUrl: './assets/hobbies/manhwa/latna-saga.jpg',
+    coverUrl: './assets/manhwa/latna-saga.jpg',
     note: 'Stuck in the tutorial zone for decades — top-tier fight paneling.',
   },
   {
@@ -244,7 +244,7 @@ export const MANHWA_COLLECTION: ManhwaItem[] = [
     tags: ['Strategy', 'Action', 'Gacha'],
     spineColor: '#233b5c',
     accentColor: '#ff7066',
-    coverUrl: './assets/hobbies/manhwa/pick-me-up.jpg',
+    coverUrl: './assets/manhwa/pick-me-up.jpg',
     note: 'Ruthless tactical tower climbing with real stakes.',
   },
   {
@@ -257,7 +257,7 @@ export const MANHWA_COLLECTION: ManhwaItem[] = [
     tags: ['Action', 'System', 'School'],
     spineColor: '#362d59',
     accentColor: '#7cf29c',
-    coverUrl: './assets/hobbies/manhwa/reality-quest.jpg',
+    coverUrl: './assets/manhwa/reality-quest.jpg',
     note: 'Game quest system applied to brawls — fast, punchy action.',
   },
   {
@@ -270,7 +270,7 @@ export const MANHWA_COLLECTION: ManhwaItem[] = [
     tags: ['Sci-Fi', 'Action', 'Monsters'],
     spineColor: '#9e262c',
     accentColor: '#62e0e8',
-    coverUrl: './assets/hobbies/manhwa/kaiju-no-8.jpg',
+    coverUrl: './assets/manhwa/kaiju-no-8.jpg',
     note: 'Monster defense force battles with high-energy artwork.',
   },
   {
@@ -283,7 +283,7 @@ export const MANHWA_COLLECTION: ManhwaItem[] = [
     tags: ['Fantasy', 'Growth', 'Swordsmanship'],
     spineColor: '#5c4b32',
     accentColor: '#f5d245',
-    coverUrl: './assets/hobbies/manhwa/lazy-lord.jpg',
+    coverUrl: './assets/manhwa/lazy-lord.jpg',
     note: 'Heartfelt discipline and character growth arc.',
   },
   {
@@ -296,7 +296,7 @@ export const MANHWA_COLLECTION: ManhwaItem[] = [
     tags: ['Magic', 'Academy', 'Fantasy'],
     spineColor: '#285a8f',
     accentColor: '#a6e8ff',
-    coverUrl: './assets/hobbies/manhwa/infinite-mage.jpg',
+    coverUrl: './assets/manhwa/infinite-mage.jpg',
     note: 'Magic system grounded in math, physics, and philosophical wonder.',
   },
   {
@@ -309,7 +309,7 @@ export const MANHWA_COLLECTION: ManhwaItem[] = [
     tags: ['Post-Apocalyptic', 'Sea Monsters', 'Action'],
     spineColor: '#1d4d5e',
     accentColor: '#8ce8ff',
-    coverUrl: './assets/hobbies/manhwa/leviathan.jpg',
+    coverUrl: './assets/manhwa/leviathan.jpg',
     note: 'Submerged Earth survival epic — completed on MAL!',
   },
 ];

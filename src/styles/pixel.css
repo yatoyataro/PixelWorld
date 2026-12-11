@@ -965,6 +965,16 @@ dialog.pixel-dialog::backdrop {
   color: #ffd08a;
 }
 
+.drawer-status--online {
+  background: #0d4a4a;
+  color: #84ffff;
+}
+
+.drawer-status--source-available {
+  background: #4a3d0d;
+  color: #ffe884;
+}
+
 .cabinet-drawer__title {
   font-size: 0.62rem;
   line-height: 1.28;
@@ -1068,6 +1078,18 @@ dialog.pixel-dialog::backdrop {
   background: #7d4519;
   border-color: #4f280b;
   color: #fff0db;
+}
+
+.paper-lifecycle--online {
+  background: #0a4d4d;
+  border-color: #063636;
+  color: #84ffff;
+}
+
+.paper-lifecycle--source-available {
+  background: #4d3f0a;
+  border-color: #362a06;
+  color: #ffe884;
 }
 
 .manila-paper__title {

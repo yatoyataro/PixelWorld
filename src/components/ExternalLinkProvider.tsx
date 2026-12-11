@@ -12,10 +12,16 @@ import {
 interface PendingExternalLink {
   url: string;
   label?: string;
+  /** 'email' hands off to the device mail app (location.href) with tailored copy. */
+  kind?: 'web' | 'email';
 }
 
 interface ExternalLinkContextValue {
-  requestExternalNavigation: (url: string, label?: string) => void;
+  requestExternalNavigation: (
+    url: string,
+    label?: string,
+    kind?: PendingExternalLink['kind']
+  ) => void;
 }
 
 const ExternalLinkContext = createContext<ExternalLinkContextValue>({
@@ -30,16 +36,21 @@ export function useExternalLink() {
 
 /**
  * Global provider & native <dialog> top-layer confirmation popup
- * guarding every external http(s) link across PixelWorld.
+ * guarding every external handoff across PixelWorld: http(s) links open in a
+ * new tab; mailto: links open the device email app. Same-origin downloads
+ * (e.g. the bundled CV) intentionally bypass this gate — no navigation occurs.
  */
 export function ExternalLinkProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<PendingExternalLink | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
-  const requestExternalNavigation = useCallback((url: string, label?: string) => {
-    setPending({ url, label });
-  }, []);
+  const requestExternalNavigation = useCallback(
+    (url: string, label?: string, kind?: PendingExternalLink['kind']) => {
+      setPending({ url, label, kind });
+    },
+    []
+  );
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -81,10 +92,17 @@ export function ExternalLinkProvider({ children }: { children: ReactNode }) {
 
   const handleConfirm = () => {
     if (!pending) return;
-    const targetUrl = pending.url;
+    const { url, kind } = pending;
     setPending(null);
-    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    if (kind === 'email') {
+      // Hand off to the device mail client — no popup window involved.
+      window.location.href = url;
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
   };
+
+  const isEmail = pending?.kind === 'email';
 
   return (
     <ExternalLinkContext.Provider value={{ requestExternalNavigation }}>
@@ -100,7 +118,7 @@ export function ExternalLinkProvider({ children }: { children: ReactNode }) {
         <div className="pixel-dialog__header">
           <div className="pixel-dialog__title-group">
             <h1 id={titleId} className="pixel-dialog__title ext-warn__title">
-              ⚠ LEAVING PIXELWORLD
+              {isEmail ? '⚠ OPEN EMAIL APP' : '⚠ LEAVING PIXELWORLD'}
             </h1>
             {pending?.label && (
               <span className="pixel-dialog__subtitle">{pending.label}</span>
@@ -109,9 +127,18 @@ export function ExternalLinkProvider({ children }: { children: ReactNode }) {
         </div>
         <div className="pixel-dialog__body ext-warn__body">
           <p className="ext-warn__text">
-            Leaving PixelWorld — This link will open{' '}
-            <strong className="ext-warn__url">{pending?.url}</strong> in a new browser tab. Do
-            you want to continue?
+            {isEmail ? (
+              <>
+                This will open <strong className="ext-warn__url">{pending?.url}</strong> in your
+                device's email app. Do you want to continue?
+              </>
+            ) : (
+              <>
+                Leaving PixelWorld — This link will open{' '}
+                <strong className="ext-warn__url">{pending?.url}</strong> in a new browser tab. Do
+                you want to continue?
+              </>
+            )}
           </p>
           <div className="ext-warn__actions">
             <form method="dialog">
@@ -124,7 +151,7 @@ export function ExternalLinkProvider({ children }: { children: ReactNode }) {
               className="pixel-btn pixel-btn--accent"
               onClick={handleConfirm}
             >
-              Open New Tab ↗
+              {isEmail ? 'Open Email App ✉' : 'Open New Tab ↗'}
             </button>
           </div>
         </div>

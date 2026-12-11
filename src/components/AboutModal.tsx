@@ -18,12 +18,18 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
       subtitle={PROFILE.role}
       wide
       headerExtra={
+        /* Deliberate gate exception (audit M5): the CV is a same-origin bundled
+         * asset downloaded via the `download` attribute — no navigation or
+         * external handoff occurs, so "leaving PixelWorld" doesn't apply.
+         * The PDF is AES-256 password-locked; the key travels by direct
+         * message, so the public file is unreadable to scrapers. */
         <a
           href={PROFILE.cvUrl}
-          download="Dwight_Jairo_Pingul_CV.pdf"
+          download={PROFILE.cvUrl.split('/').pop()}
           className="pixel-btn pixel-btn--accent"
+          title="Password-protected PDF — message me on LinkedIn for the key"
         >
-          Download CV (PDF) ↓
+          CV (PDF) 🔒 ↓
         </a>
       }
     >
@@ -57,9 +63,6 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
               >
                 LinkedIn ↗
               </button>
-              <a href={`mailto:${PROFILE.email}`} className="pixel-btn">
-                Email ✉
-              </a>
               <button
                 type="button"
                 className="pixel-btn pixel-btn--accent"

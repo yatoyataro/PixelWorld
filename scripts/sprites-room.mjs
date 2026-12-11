@@ -749,38 +749,7 @@ function makeRedArmchair(dir) {
   c.save(path.join(dir, 'props/red-armchair.png'));
 }
 
-// 20. Steel Project Filing Cabinet (30x48) — 3 stacked labeled drawers!
-function makeFilingCabinet(dir) {
-  const c = new PixelCanvas(30, 48);
-  // Steel cabinet outer housing (cool slate-blue steel matching Rhythm Doctor aesthetic!)
-  c.shadedRect(3, 5, 24, 41, ['#677894', '#52617a', '#3f4b63', '#313a4f']);
-  // Top metallic surface highlight
-  c.fillRect(3, 4, 24, 3, '#899cb8');
-  c.fillRect(4, 4, 22, 1, '#a9bcd6');
-  // Subtle manila folder & mini desk lamp/note sitting on top of cabinet!
-  c.fillRect(6, 2, 11, 2, '#e3be74');
-  c.fillRect(18, 1, 6, 3, '#4f9e85');
-
-  // 3 Stacked Drawers with recessed shadow, brass label plates, and steel pulls
-  const labels = ['#62d9f0', '#7cf29c', '#f5c84c'];
-  for (let i = 0; i < 3; i++) {
-    const dy = 9 + i * 12;
-    c.fillRect(5, dy, 20, 10, '#5a6b87');
-    c.fillRect(5, dy, 20, 1, '#7d90ad');
-    c.fillRect(5, dy + 9, 20, 1, '#2c3447');
-    // Brass label frame + colored tab strip
-    c.fillRect(10, dy + 2, 10, 3, '#d9b566');
-    c.fillRect(11, dy + 3, 8, 1, labels[i]);
-    // Curved chrome drawer pull
-    c.fillRect(11, dy + 6, 8, 2, '#2a3142');
-    c.fillRect(12, dy + 6, 6, 1, '#cbd6e6');
-  }
-
-  c.applyOutline(OUT, OUT_WARM);
-  c.save(path.join(dir, 'props/filing-cabinet.png'));
-}
-
-// 21. Hobby Bookshelf (Manhwa Spines + Game Cases) (46x46)
+// 20. Hobby Bookshelf (Manhwa Spines + Game Cases) (46x46)
 function makeHobbyBookshelf(dir) {
   const c = new PixelCanvas(46, 46);
   // Warm walnut wood bookcase frame
@@ -853,38 +822,10 @@ function makeHobbyBookshelf(dir) {
   c.save(path.join(dir, 'props/hobby-bookshelf.png'));
 }
 
-// 22. Wall Portrait Frame + Certification Frames (2 separate crisp sprites so they can be hovered/clicked independently!)
+// 21. Certification Frames — the personal wall-portrait frame is NOT generated here:
+//     update-wall-portrait.mjs composites the real player portrait (atlas row 7 col 1)
+//     into a 66x78 frame at props/wall-portrait-frame.png.
 function makeWallFrames(dir) {
-  // Personal Portrait Frame (22x26) — miniature pixel Barong portrait of Dwight!
-  const p = new PixelCanvas(22, 26);
-  // Warm gold-walnut frame
-  p.fillRect(2, 2, 18, 22, '#7d4f32');
-  p.strokeRect(3, 3, 16, 20, '#d9b15f');
-  // Studio slate-blue portrait background (matching portrait-profile-photo.jpg!)
-  p.shadedRect(4, 4, 14, 18, ['#465363', '#5a6878', '#3c4757']);
-  // Barong Tagalog cream embroidered shirt
-  p.fillRect(5, 17, 12, 5, '#f2ede1');
-  p.fillRect(9, 17, 4, 2, '#e3dac8');
-  p.set(7, 19, '#d6c6a5');
-  p.set(14, 19, '#d6c6a5');
-  // Neck & head
-  p.fillRect(9, 15, 4, 2, '#e3b896');
-  p.fillRect(8, 8, 6, 7, '#f0c8a8');
-  // Center-parted dark hair (wolf-cut!)
-  p.fillRect(7, 6, 8, 3, '#1e1a24');
-  p.fillRect(6, 8, 2, 7, '#1e1a24');
-  p.fillRect(14, 8, 2, 7, '#1e1a24');
-  p.set(10, 7, '#3a3245'); // center part glint
-  // Wire-frame glasses & eyes
-  p.fillRect(8, 11, 2, 2, '#2d2938');
-  p.fillRect(12, 11, 2, 2, '#2d2938');
-  p.set(11, 11, '#2d2938');
-  p.set(9, 11, '#a6d8eb');
-  p.set(13, 11, '#a6d8eb');
-  p.fillRect(10, 14, 2, 1, '#c97b74'); // lips
-  p.applyOutline(OUT, OUT_WARM);
-  p.save(path.join(dir, 'props/wall-portrait-frame.png'));
-
   // Certifications Wall Cluster (38x24) — 3 distinct framed certificates!
   const c = new PixelCanvas(38, 24);
   // Frame 1: freeCodeCamp Python (Navy banner + white body)
@@ -915,34 +856,10 @@ function makeWallFrames(dir) {
   c.save(path.join(dir, 'props/wall-certs-frame.png'));
 }
 
-// 23. UI Sprites (Interact Badge [E] + Ground Shadow Ellipse)
-function makeUiSprites(dir) {
-  // Crisp [E] floating keycap badge (20x18)
-  const b = new PixelCanvas(20, 18);
-  b.fillRect(2, 1, 16, 13, '#0b2b59');
-  b.strokeRect(2, 1, 16, 13, '#5ce1e6');
-  b.strokeRect(3, 2, 14, 11, '#194a8d');
-  // Crisp pixel letter E
-  const letterE = [
-    'wwww',
-    'w...',
-    'www.',
-    'w...',
-    'wwww',
-  ];
-  b.drawPattern(8, 5, letterE, { w: '#ffffff' });
-  // Small downward pointer arrow
-  b.fillRect(8, 14, 4, 1, '#5ce1e6');
-  b.fillRect(9, 15, 2, 1, '#5ce1e6');
-  b.applyOutline(OUT, '#1d2b44');
-  b.save(path.join(dir, 'ui/interact-badge.png'));
-
-  // Ground contact shadow ellipse (32x12)
-  const s = new PixelCanvas(32, 12);
-  s.fillEllipse(16, 6, 14, 5, '#140f2144');
-  s.fillEllipse(16, 6, 10, 3.5, '#140f2170');
-  s.save(path.join(dir, 'ui/shadow-ellipse.png'));
-}
+// NOTE: The filing-cabinet variants (20x42), compact [E] interact badge (15x14),
+// ground shadow ellipse (24x8), and the wall-portrait composite (66x78) are NOT
+// generated here — they come from generate-cabinet-and-ui.mjs and
+// update-wall-portrait.mjs (both wired into `npm run assets:sprites`).
 
 export function generateRoomSprites(dir) {
   makeWallPlaster(dir);
@@ -964,8 +881,6 @@ export function generateRoomSprites(dir) {
   makeFloralStand(dir);
   makeLapTable(dir);
   makeRedArmchair(dir);
-  makeFilingCabinet(dir);
   makeHobbyBookshelf(dir);
   makeWallFrames(dir);
-  makeUiSprites(dir);
 }

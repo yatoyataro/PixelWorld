@@ -1,8 +1,16 @@
 import * as THREE from 'three';
 import { SpriteSheetAnimator, loadPixelTexture } from '../pixelTexture';
-import { PPU } from '../zones/bedroomZone';
+import { PPU } from '../../data/zones';
 
-export type MinchuState = 'IDLE' | 'WALKING' | 'SITTING' | 'SLEEPING' | 'HAPPY';
+export type MinchuState =
+  | 'IDLE'
+  | 'WALKING'
+  | 'SITTING'
+  | 'SLEEPING'
+  | 'GROOMING'
+  | 'STRETCHING'
+  | 'PLAYING'
+  | 'HAPPY';
 
 const MINCHU_LINES = [
   'Minchu purrs loudly and headbutts your ankle! *mrrp~*',
@@ -12,9 +20,128 @@ const MINCHU_LINES = [
   'Minchu lets you pet behind her ears and flicks her tiny bobtail happily! ♥',
 ];
 
-// Minchu sprite frame (32x24) has ~2px transparent padding below her paws.
-// Shifting mesh Y down anchors paws firmly onto y = 0 floor tiles.
-const MINCHU_PAW_MARGIN_PX = 2.0;
+// Cairo sprite: native 192x224 frames shown in a 24x28 px (÷8) logical mesh —
+// the art's full color depth and anti-aliasing are preserved (linear+mipmap
+// sampling handles the minification; see loadPixelTexture `smooth`). The
+// source ground line sits at native y=216 in every frame of all 6 rows
+// (asserted by scripts/convert-minchu-cairo.mjs), so exactly 1px of the
+// logical frame sits below the paws. Shifting mesh Y down anchors paws
+// firmly onto y = 0 floor tiles in every state: idle content 16x22 px,
+// walk 19x16, sleep 19x12 (lying flat), play 18x25 (jumping).
+const MINCHU_PAW_MARGIN_PX = 1.0;
+
+/**
+ * Click-through headroom for Minchu's sprite: raycast hits above this UV Y are
+ * ignored so clicks pass cleanly to props behind her. Sized to the Cairo
+ * front-idle art, whose head top sits at native y=40/224 → UV 0.82; anything
+ * above 0.80 is empty sky reserved for floating heart/zZz icons. The play row
+ * reaches higher (y=13) while jumping, so its topmost sliver is click-through
+ * — an accepted tradeoff for one simple constant.
+ * Owned here (with the sprite) instead of hardcoded in the engine.
+ */
+export const MINCHU_CLICK_HEADROOM_UV_Y = 0.80;
+
+/**
+ * [E] badge anchor, consumed by the engine: exactly centered on the cat
+ * (x = her position), floating just clear of her head — sprite top edge above
+ * the floor (mesh height minus the below-paw margin) plus half the engine's
+ * 0.43u badge plane and a small breathing gap. Being a real depth-tested mesh
+ * anchor, the badge occludes behind whoever stands in front of it.
+ */
+export const MINCHU_BADGE_Y = (28 - MINCHU_PAW_MARGIN_PX) / PPU + 0.31;
+
+// =============================================================================
+// Behavior model — calibrated against real cat time-budget research
+// (PMC10814636, Eckstein & Hart): domestic cats sleep/rest 50-70% of a 24h
+// day (experimental cats measured at 69-71%), spend 30-50% of their WAKING
+// hours grooming, patrol in short activity bouts, stretch on waking from deep
+// sleep, and end zoomies by collapsing into a nap. Bouts below are compressed
+// from hours to seconds so the simulation stays watchable while keeping the
+// same sleep-dominant shape (~69% of wall time asleep in steady state).
+// =============================================================================
+const SLEEP_BOUT_S: [number, number] = [14, 36]; // long naps, often back-to-back
+const SLEEP_BOUT_FAVORITE_S: [number, number] = [22, 44]; // cats sleep longer in a trusted spot
+/**
+ * Minchu's favorite napping corners (room coordinates): in front of the pink
+ * stand fan, snuggled against the red armchair's right side, and the open
+ * floor at the far right of the room. She still naps wherever she happens to
+ * be — decideSleep() just sends her to these corners most of the time.
+ */
+const FAVORITE_NAP_SPOTS: Array<[number, number]> = [
+  [-8.2, -0.55], // in front of the stand fan
+  [2.0, 0.95], // beside the red armchair
+  [9.7, 0.2], // far right of the room
+];
+const FAVORITE_NEAR_DIST = 0.7;
+const SIT_BOUT_S: [number, number] = [5, 12];
+const GROOM_BOUT_S: [number, number] = [3.5, 9]; // 30-50% of waking hours, in short frequent bouts
+const IDLE_BOUT_S: [number, number] = [2, 4];
+const PLAY_BOUT_S: [number, number] = [2.2, 4]; // zoomies are brief
+const WAKE_STRETCH_S = 1.9;
+const HAPPY_S = 2.4;
+const PET_WAKE_CHANCE_PER_S = 0.3; // sleeping cat wakes when you stand close
+const PLAYER_NEAR_DIST = 1.15; // "you're in my space" radius
+const WALK_TOWARD_PLAYER_CHANCE = 0.2; // cats shadow their favourite human
+
+function randRange([lo, hi]: [number, number]): number {
+  return lo + Math.random() * (hi - lo);
+}
+
+/**
+ * Picks the next state from weighted real-cat transition tables.
+ * Sleep is intentionally the gravitational well: most bouts end in a nap,
+ * which is what makes the rhythm read "cat" instead of "robot".
+ */
+function pickAfterWalk(): MinchuState {
+  const r = Math.random();
+  if (r < 0.38) return 'SLEEPING';
+  if (r < 0.62) return 'SITTING';
+  if (r < 0.8) return 'GROOMING';
+  if (r < 0.92) return 'IDLE';
+  return 'PLAYING';
+}
+
+function pickAfterSit(): MinchuState {
+  const r = Math.random();
+  if (r < 0.42) return 'SLEEPING';
+  if (r < 0.64) return 'WALKING';
+  if (r < 0.8) return 'GROOMING';
+  if (r < 0.9) return 'IDLE';
+  if (r < 0.95) return 'PLAYING';
+  return 'SITTING'; // re-settle, deeper this time
+}
+
+function pickAfterGroom(): MinchuState {
+  const r = Math.random();
+  if (r < 0.35) return 'SITTING';
+  if (r < 0.6) return 'SLEEPING';
+  if (r < 0.82) return 'WALKING';
+  if (r < 0.92) return 'IDLE';
+  return 'PLAYING';
+}
+
+function pickAfterIdle(): MinchuState {
+  const r = Math.random();
+  if (r < 0.45) return 'WALKING';
+  if (r < 0.7) return 'SLEEPING';
+  if (r < 0.85) return 'SITTING';
+  if (r < 0.95) return 'GROOMING';
+  return 'PLAYING';
+}
+
+function pickAfterPlay(): MinchuState {
+  const r = Math.random();
+  if (r < 0.5) return 'SLEEPING'; // zoomies end in a collapse nap
+  if (r < 0.8) return 'GROOMING';
+  return 'SITTING';
+}
+
+function pickAfterWake(): MinchuState {
+  const r = Math.random();
+  if (r < 0.42) return 'WALKING'; // cats patrol right after a nap
+  if (r < 0.72) return 'GROOMING';
+  return 'SITTING';
+}
 
 export class MinchuAI {
   readonly group: THREE.Group;
@@ -22,38 +149,63 @@ export class MinchuAI {
   private readonly shadow: THREE.Mesh;
   private readonly animator: SpriteSheetAnimator;
 
-  x = -4.05;
-  z = 0.25;
-  state: MinchuState = 'SITTING';
+  // Asleep at her favorite armchair corner on load — a real cat at rest.
+  x = 2.0;
+  z = 0.95;
+  state: MinchuState = 'SLEEPING';
   private facingLeft = false;
-  private stateTimer = 3.2;
-  private targetX = -4.05;
-  private targetZ = 0.25;
+  private stateTimer = 21; // asleep on load — a real cat at rest
+  private stateElapsed = 0;
+  private pendingHappy = false;
+  private pendingNapWalk = false; // walking to a favorite corner before a nap
+  private postPetRelocate = false; // petted cat must wander off before settling
+  private targetX = 2.0;
+  private targetZ = 0.95;
   private lineCursor = 0;
 
-  private readonly roamMinX = -7.2;
-  private readonly roamMaxX = 6.2;
+  // Full walkable room span (left wall +1.35 .. right wall -1.35), so she can
+  // reach the stand-fan corner and the far-right open floor.
+  private readonly roamMinX = -8.25;
+  private readonly roamMaxX = 10.0;
   private readonly roamMinZ = -1.2;
   private readonly roamMaxZ = 2.35;
   private readonly walkSpeed = 1.45;
 
   constructor() {
+    // Cairo sheet: 8 cols x 6 rows of 192x224 native frames (converted and
+    // ground-line-verified by scripts/convert-minchu-cairo.mjs). Rows 1 and 2
+    // are dedicated hand-drawn left/right walk cycles (not mirrors), so facing
+    // is clip-switched instead of UV-flipped. Row 4 (sleep) is split: frames
+    // 0-4 are curled sleep poses, 5-7 are the wake-up stretch sequence, so
+    // napping never accidentally loops a stretch (frames measured: curled
+    // content height 89-97px vs stretch 115-158px).
     this.animator = new SpriteSheetAnimator(
       './assets/sprites/minchu/minchu-sheet.png',
+      8,
       6,
-      5,
       {
-        idle: { row: 0, frames: 4, durations: [520, 420, 140, 460], loop: true },
-        walk: { row: 1, frames: 6, durations: [120, 110, 120, 120, 110, 120], loop: true },
-        sit: { row: 2, frames: 4, durations: [750, 260, 160, 580], loop: true },
-        sleep: { row: 3, frames: 4, durations: [620, 620, 620, 620], loop: true },
-        happy: { row: 4, frames: 4, durations: [140, 160, 160, 140], loop: true },
+        idle: { row: 0, frames: 8, durations: [160, 160, 160, 160, 160, 160, 160, 160], loop: true },
+        loaf: { row: 0, frames: 8, durations: [420, 420, 420, 420, 420, 420, 420, 420], loop: true },
+        walkRight: { row: 1, frames: 8, durations: [100, 100, 100, 100, 100, 100, 100, 100], loop: true },
+        walkLeft: { row: 2, frames: 8, durations: [100, 100, 100, 100, 100, 100, 100, 100], loop: true },
+        groom: { row: 3, frames: 8, durations: [220, 220, 220, 220, 220, 220, 220, 220], loop: true },
+        sleep: {
+          row: 4,
+          start: 0,
+          frames: 5,
+          durations: [1700, 1500, 1500, 1700, 1600],
+          loop: true,
+        },
+        wake: { row: 4, start: 4, frames: 4, durations: [520, 430, 430, 500], loop: false },
+        play: { row: 5, frames: 8, durations: [130, 130, 130, 130, 130, 130, 130, 130], loop: true },
+        happy: { row: 5, frames: 8, durations: [120, 120, 120, 120, 120, 120, 120, 120], loop: true },
       },
-      'sit'
+      'sleep',
+      { smooth: true } // hi-res AA art: linear sampling + mipmaps (see loadPixelTexture)
     );
 
-    const w = 32 / PPU;
-    const h = 24 / PPU;
+    const w = 24 / PPU;
+    const h = 28 / PPU;
     const geo = new THREE.PlaneGeometry(w, h);
     const mat = new THREE.MeshStandardMaterial({
       map: this.animator.texture,
@@ -67,7 +219,8 @@ export class MinchuAI {
     this.mesh.userData = { interactableId: 'minchu' };
 
     const shadowTex = loadPixelTexture('./assets/sprites/ui/shadow-ellipse.png');
-    const shadowGeo = new THREE.PlaneGeometry(0.92, 0.34);
+    // Scaled to the Cairo cat's standing footprint (~1.2 world units wide).
+    const shadowGeo = new THREE.PlaneGeometry(0.6, 0.22);
     const shadowMat = new THREE.MeshBasicMaterial({
       map: shadowTex,
       transparent: true,
@@ -85,88 +238,244 @@ export class MinchuAI {
   }
 
   pet(): string {
-    this.state = 'HAPPY';
-    this.stateTimer = 2.4;
-    this.animator.play('happy', true);
+    this.pendingNapWalk = false; // any in-flight nap trip is superseded
+    if (this.state === 'SLEEPING') {
+      // A woken cat stretches first, THEN celebrates the attention.
+      this.pendingHappy = true;
+      this.enterState('STRETCHING', WAKE_STRETCH_S);
+      this.animator.play('wake', true);
+    } else {
+      this.pendingHappy = false;
+      this.enterState('HAPPY', HAPPY_S);
+      this.animator.play('happy', true);
+    }
     const line = MINCHU_LINES[this.lineCursor % MINCHU_LINES.length];
     this.lineCursor += 1;
     return line;
   }
 
-  update(dt: number) {
+  /**
+   * @param playerX/playerZ live player position — lets the cat shadow the
+   *        human it likes and wake up when someone steps into nap space.
+   */
+  update(dt: number, playerX = this.x, playerZ = this.z) {
     this.stateTimer -= dt;
+    this.stateElapsed += dt;
 
     if (this.state === 'WALKING') {
       const dx = this.targetX - this.x;
       const dz = this.targetZ - this.z;
       const dist = Math.hypot(dx, dz);
       if (dist < 0.1 || this.stateTimer <= 0) {
-        this.transitionNextState(true);
+        if (this.pendingNapWalk) {
+          // Reached (or ran out of budget en route to) the chosen corner: nap here.
+          this.pendingNapWalk = false;
+          this.enterState('SLEEPING');
+        } else if (this.postPetRelocate) {
+          // Post-pet relocation resolved: settle into a nap or keep patrolling.
+          this.postPetRelocate = false;
+          this.enterState(Math.random() < 0.55 ? 'SLEEPING' : 'WALKING');
+        } else {
+          this.enterNextState(pickAfterWalk());
+        }
       } else {
         const vx = (dx / dist) * this.walkSpeed * dt;
         const vz = (dz / dist) * this.walkSpeed * dt;
         this.x += vx;
         this.z += vz;
         if (Math.abs(dx) > 0.05) {
-          this.facingLeft = dx < 0;
-          this.animator.setFlipX(this.facingLeft);
+          const wantLeft = dx < 0;
+          if (wantLeft !== this.facingLeft) {
+            this.facingLeft = wantLeft;
+            // Dedicated left/right art: switch clips but keep the stride
+            // phase so mid-walk turns don't reset the gait.
+            this.animator.play(wantLeft ? 'walkLeft' : 'walkRight', false, { preservePhase: true });
+          }
         }
       }
+    } else if (this.state === 'SLEEPING') {
+      // Cats wake when a familiar human lingers this close.
+      const playerDist = Math.hypot(playerX - this.x, playerZ - this.z);
+      if (
+        playerDist < PLAYER_NEAR_DIST &&
+        this.stateElapsed > 6 &&
+        Math.random() < PET_WAKE_CHANCE_PER_S * dt
+      ) {
+        this.wakeUp();
+      } else if (this.stateTimer <= 0) {
+        this.wakeUp();
+      }
     } else if (this.stateTimer <= 0) {
-      this.transitionNextState(false);
+      this.endBout();
     }
 
     this.animator.update(dt);
     this.group.position.set(this.x, 0, this.z);
   }
 
-  private transitionNextState(justArrived: boolean) {
-    const r = Math.random();
-    if (justArrived) {
-      if (r < 0.45) {
-        this.state = 'SITTING';
-        this.stateTimer = 3.5 + Math.random() * 4.0;
-        this.animator.play('sit', true);
-      } else if (r < 0.72) {
-        this.state = 'SLEEPING';
-        this.stateTimer = 5.0 + Math.random() * 5.0;
-        this.animator.play('sleep', true);
-      } else {
-        this.state = 'IDLE';
-        this.stateTimer = 2.0 + Math.random() * 2.5;
-        this.animator.play('idle', true);
-      }
-      return;
-    }
-
-    if (r < 0.58) {
-      const hotspots: Array<[number, number]> = [
-        [-4.5, -1.05], // near cat bowl & sliding glass door
-        [-5.2, 0.35],  // near bookshelf open floor
-        [-1.1, 1.85],  // foreground open ceramic tiles
-        [2.4, 0.35],   // right of armchair
-        [4.8, 1.85],   // near filing cabinets foreground
-        [-3.6, 2.2],   // sunlit foreground left
-      ];
-      if (Math.random() < 0.65) {
-        const [hx, hz] = hotspots[Math.floor(Math.random() * hotspots.length)];
-        this.targetX = hx + (Math.random() - 0.5) * 0.8;
-        this.targetZ = hz + (Math.random() - 0.5) * 0.4;
-      } else {
-        this.targetX = this.roamMinX + Math.random() * (this.roamMaxX - this.roamMinX);
-        this.targetZ = this.roamMinZ + Math.random() * (this.roamMaxZ - this.roamMinZ);
-      }
-      this.state = 'WALKING';
-      this.stateTimer = 7.5;
-      this.animator.play('walk', true);
-    } else if (r < 0.82) {
-      this.state = 'SITTING';
-      this.stateTimer = 3.0 + Math.random() * 4.0;
-      this.animator.play('sit', true);
+  /** Nap over: usually a big wake-up stretch (70%), sometimes a direct rise. */
+  private wakeUp() {
+    if (Math.random() < 0.7) {
+      this.enterState('STRETCHING', WAKE_STRETCH_S);
+      this.animator.play('wake', true);
     } else {
-      this.state = 'SLEEPING';
-      this.stateTimer = 4.5 + Math.random() * 5.0;
-      this.animator.play('sleep', true);
+      this.enterState(pickAfterWake());
     }
   }
+
+  /** Non-walk bout finished — consult that state's transition table. */
+  private endBout() {
+    switch (this.state) {
+      case 'SITTING':
+        this.enterNextState(pickAfterSit());
+        break;
+      case 'GROOMING':
+        this.enterNextState(pickAfterGroom());
+        break;
+      case 'IDLE':
+        this.enterNextState(pickAfterIdle());
+        break;
+      case 'PLAYING':
+        this.enterNextState(pickAfterPlay());
+        break;
+      case 'HAPPY':
+        // A petted cat always wanders off once the affection animation ends:
+        // usually straight to a favorite napping corner, sometimes a plain
+        // patrol whose endpoint decides sleep vs more walking (see update()).
+        this.postPetRelocate = true;
+        this.enterState('WALKING');
+        break;
+      case 'STRETCHING':
+        if (this.pendingHappy) {
+          this.pendingHappy = false;
+          this.enterState('HAPPY', HAPPY_S);
+          this.animator.play('happy', true);
+          return;
+        }
+        this.enterNextState(pickAfterWake());
+        break;
+      default:
+        this.enterNextState(pickAfterIdle());
+    }
+  }
+
+  /** Transition-table result router: sleep decisions get favorite-corner treatment. */
+  private enterNextState(state: MinchuState) {
+    if (state === 'SLEEPING') {
+      // Real cats travel to a trusted spot before curling up — but she still
+      // naps right where she is 40% of the time (and always once already at
+      // a favorite corner).
+      if (!this.isAtFavoriteSpot() && Math.random() < 0.6) {
+        this.pendingNapWalk = true;
+        this.enterState('WALKING');
+      } else {
+        this.enterState('SLEEPING');
+      }
+    } else {
+      this.enterState(state);
+    }
+  }
+
+  private isAtFavoriteSpot(): boolean {
+    return FAVORITE_NAP_SPOTS.some(
+      ([sx, sz]) => Math.hypot(this.x - sx, this.z - sz) < FAVORITE_NEAR_DIST
+    );
+  }
+
+  private enterState(state: MinchuState, explicitDuration?: number) {
+    this.state = state;
+    this.stateElapsed = 0;
+    switch (state) {
+      case 'SLEEPING':
+        this.stateTimer = randRange(
+          this.isAtFavoriteSpot() ? SLEEP_BOUT_FAVORITE_S : SLEEP_BOUT_S
+        );
+        this.animator.play('sleep', true);
+        break;
+      case 'SITTING':
+        this.stateTimer = explicitDuration ?? randRange(SIT_BOUT_S);
+        this.animator.play('loaf', true);
+        break;
+      case 'GROOMING':
+        this.stateTimer = randRange(GROOM_BOUT_S);
+        this.animator.play('groom', true);
+        break;
+      case 'IDLE':
+        this.stateTimer = explicitDuration ?? randRange(IDLE_BOUT_S);
+        this.animator.play('idle', true);
+        break;
+      case 'PLAYING':
+        this.stateTimer = randRange(PLAY_BOUT_S);
+        this.animator.play('play', true);
+        break;
+      case 'HAPPY':
+        this.stateTimer = explicitDuration ?? HAPPY_S;
+        this.animator.play('happy', true);
+        break;
+      case 'STRETCHING':
+        this.stateTimer = explicitDuration ?? WAKE_STRETCH_S;
+        this.animator.play('wake', true);
+        break;
+      case 'WALKING':
+        this.startWalk();
+        break;
+    }
+  }
+
+  private startWalk() {
+    const hotspots: Array<[number, number]> = [
+      [-4.5, -1.05], // near cat bowl & sliding glass door
+      [-5.2, 0.35],  // near bookshelf open floor
+      [-8.0, 0.2],   // stand-fan corner
+      [-1.1, 1.85],  // foreground open ceramic tiles
+      [2.4, 0.35],   // right of armchair
+      [4.8, 1.85],   // near filing cabinets foreground
+      [8.8, 0.4],    // far-right open floor
+      [-3.6, 2.2],   // sunlit foreground left
+    ];
+    const r = Math.random();
+    if (this.pendingNapWalk || (this.postPetRelocate && r < 0.55)) {
+      // Head for one of the favorite napping corners (jittered so repeat
+      // visits don't stack her on the exact same pixel).
+      const [sx, sz] = FAVORITE_NAP_SPOTS[Math.floor(Math.random() * FAVORITE_NAP_SPOTS.length)];
+      this.targetX = clamp(sx + (Math.random() - 0.5) * 0.5, this.roamMinX, this.roamMaxX);
+      this.targetZ = clamp(sz + (Math.random() - 0.5) * 0.3, this.roamMinZ, this.roamMaxZ);
+    } else if (r < WALK_TOWARD_PLAYER_CHANCE) {
+      // Shadow the human: settle just outside arm's reach, never on top of them.
+      const angle = Math.random() * Math.PI * 2;
+      const reach = 0.9 + Math.random() * 0.5;
+      this.targetX = clamp(this.x + Math.cos(angle) * reach, this.roamMinX, this.roamMaxX);
+      this.targetZ = clamp(this.z + Math.sin(angle) * reach, this.roamMinZ, this.roamMaxZ);
+    } else if (r < WALK_TOWARD_PLAYER_CHANCE + 0.5) {
+      const [hx, hz] = hotspots[Math.floor(Math.random() * hotspots.length)];
+      this.targetX = hx + (Math.random() - 0.5) * 0.8;
+      this.targetZ = hz + (Math.random() - 0.5) * 0.4;
+    } else {
+      this.targetX = this.roamMinX + Math.random() * (this.roamMaxX - this.roamMinX);
+      this.targetZ = this.roamMinZ + Math.random() * (this.roamMaxZ - this.roamMinZ);
+    }
+    // Distance-scaled walk budget: cross-room hauls (fan ↔ far right ≈ 18u)
+    // used to hit the old fixed 7.5s cap mid-stride and snap into the next
+    // bout halfway across the room.
+    const travel = Math.hypot(this.targetX - this.x, this.targetZ - this.z);
+    this.stateTimer = clamp(travel / this.walkSpeed + 1.6, 5, 16);
+    this.animator.play(this.facingLeft ? 'walkLeft' : 'walkRight', true);
+  }
+
+  /**
+   * Releases every GPU resource Minchu owns: the animator's cloned
+   * minchu-sheet texture, the body mesh, and the contact shadow. The shared
+   * cached shadow-ellipse original stays alive.
+   */
+  dispose() {
+    this.animator.dispose();
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.shadow.geometry.dispose();
+    (this.shadow.material as THREE.Material).dispose();
+  }
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
 }

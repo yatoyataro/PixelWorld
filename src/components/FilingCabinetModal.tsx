@@ -94,7 +94,7 @@ export function FilingCabinetModal({
             {Array.from({ length: cabinetCount }, (_, cabIdx) => (
               <div key={cabIdx} className="cabinet-unit">
                 <div className="cabinet-stack__top-trim">
-                  CABINET 0{cabIdx + 1} // 3 DRAWERS
+                  CABINET 0{cabIdx + 1} // {DRAWERS_PER_CABINET} DRAWERS
                 </div>
                 {Array.from({ length: DRAWERS_PER_CABINET }, (_, rowIdx) => {
                   const slotIdx = cabIdx * DRAWERS_PER_CABINET + rowIdx;
@@ -156,6 +156,13 @@ export function FilingCabinetModal({
                         >
                           {item.lifecycle}
                         </span>
+                        {item.statusLabel && item.lifecycle === 'ACTIVE' && (
+                          <span
+                            className={`drawer-status drawer-status--${item.statusLabel.toLowerCase().replace('_', '-')}`}
+                          >
+                            {item.statusLabel.replace('_', ' ')}
+                          </span>
+                        )}
                       </div>
                       <div className="cabinet-drawer__title">{item.title}</div>
                       <div className="cabinet-drawer__handle" aria-hidden="true" />
@@ -211,6 +218,13 @@ export function FilingCabinetModal({
                 >
                   {project.lifecycle}
                 </span>
+                {project.statusLabel && project.lifecycle === 'ACTIVE' && (
+                  <span
+                    className={`paper-lifecycle paper-lifecycle--${project.statusLabel.toLowerCase().replace('_', '-')}`}
+                  >
+                    {project.statusLabel.replace('_', ' ')}
+                  </span>
+                )}
                 <span>{project.date}</span>
               </span>
             </div>

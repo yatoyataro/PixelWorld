@@ -37,7 +37,7 @@ export function getCabinetLayout(projectCount: number) {
  * Full deduplicated project index merged from:
  * 1. GitHub (github.com/yatoyataro)
  * 2. Portfolio Terminal (yatoyataro.github.io/portfolio_terminal)
- * 3. CV (Dwight_Jairo_Pingul_CV.pdf)
+ * 3. CV (private reference copy, gitignored)
  */
 export const PROJECTS: ProjectItem[] = [
   {

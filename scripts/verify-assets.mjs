@@ -42,7 +42,9 @@ assert.equal(
   0,
   `Found unguarded target="_blank" links bypassing ExternalLinkConfirmModal: ${unguardedExternalAnchors.join(', ')}`
 );
-assert.ok(assetPaths.size >= 60, `Expected >= 60 referenced assets, found ${assetPaths.size}`);
+// Minimum referenced-asset threshold — update when assets are added/removed.
+  // Current committed count: 76 (33 PNG, 34 JPEG, 7 WebP, 1 JSON).
+  assert.ok(assetPaths.size >= 76, `Expected >= 76 referenced assets, found ${assetPaths.size}`);
 
 let pngCount = 0;
 let jpgCount = 0;
@@ -95,6 +97,26 @@ assert.deepEqual(calcCabinets(5), { cabinetCount: 2, totalSlots: 6, emptySlots: 
 assert.deepEqual(calcCabinets(6), { cabinetCount: 2, totalSlots: 6, emptySlots: 0 });
 assert.deepEqual(calcCabinets(10), { cabinetCount: 4, totalSlots: 12, emptySlots: 2 });
 
+// 4. Critical sprite dimensions. The pipeline has two generators (sprites-room.mjs
+//    for room/props, generate-cabinet-and-ui.mjs + update-wall-portrait.mjs for the
+//    cabinet variants, [E] badge, shadow, and wall portrait) — these assertions pin
+//    the committed art to the sizes the engine and zone data actually require, so
+//    any regenerator drift fails CI instead of silently degrading the room.
+function expectDims(rel, expectedW, expectedH) {
+  const buf = fs.readFileSync(path.join(pub, 'assets', rel));
+  const gotW = buf.readUInt32BE(16);
+  const gotH = buf.readUInt32BE(20);
+  assert.equal(gotW, expectedW, `${rel}: expected width ${expectedW}px, found ${gotW}px`);
+  assert.equal(gotH, expectedH, `${rel}: expected height ${expectedH}px, found ${gotH}px`);
+}
+expectDims('sprites/props/filing-cabinet.png', 20, 42);
+expectDims('sprites/props/filing-cabinet-empty1.png', 20, 42);
+expectDims('sprites/props/filing-cabinet-empty2.png', 20, 42);
+expectDims('sprites/ui/interact-badge.png', 15, 14);
+expectDims('sprites/ui/shadow-ellipse.png', 24, 8);
+expectDims('sprites/props/wall-portrait-frame.png', 66, 78);
+expectDims('sprites/minchu/minchu-sheet.png', 1536, 1344);
+
 console.log(
-  `[verify-assets] PASS: ${assetPaths.size} assets (${pngCount} PNG, ${jpgCount} JPEG, ${webpCount} WebP, ${jsonCount} JSON) · player-sheet ${nativeW}x${nativeH} intact · 0 unguarded external links.`
+  `[verify-assets] PASS: ${assetPaths.size} assets (${pngCount} PNG, ${jpgCount} JPEG, ${webpCount} WebP, ${jsonCount} JSON) · player-sheet ${nativeW}x${nativeH} intact · 7 critical sprite dims verified · 0 unguarded external links.`
 );

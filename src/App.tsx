@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ModalType } from './data/zones';
 import type { PortraitMood } from './world/playerAtlas';
+import { PROJECTS } from './data/projects';
+import { PROFILE } from './data/profile';
 import { BEDROOM_ZONE } from './world/zones/bedroomZone';
 import { PixelWorldEngine } from './world/PixelWorldEngine';
 import { ExternalLinkProvider } from './components/ExternalLinkProvider';
@@ -19,6 +21,12 @@ interface TemporaryDialogue {
   isCat: boolean;
   mood: PortraitMood;
 }
+
+// Example slugs in ambient chatter derive from the data modules (same audit-M4
+// class as the terminal copy) so they can't drift from real ids.
+const EXAMPLE_PROJECT_SLUG = PROJECTS[0]?.id ?? 'project';
+const EXAMPLE_SKILL_NAME =
+  PROFILE.skills[0]?.items[0]?.split(' ')[0].toLowerCase() ?? 'skill';
 
 const AMBIENT_CHATTER: TemporaryDialogue[] = [
   {
@@ -47,7 +55,7 @@ const AMBIENT_CHATTER: TemporaryDialogue[] = [
   },
   {
     speaker: 'Yato',
-    text: 'Fun fact: try typing "view cachedeck" or "view skill typescript" inside the KOORUI terminal!',
+    text: `Fun fact: try typing "view ${EXAMPLE_PROJECT_SLUG}" or "view skill ${EXAMPLE_SKILL_NAME}" inside the KOORUI terminal!`,
     isCat: false,
     mood: 'thinking',
   },
@@ -77,7 +85,9 @@ export function App() {
   const [tempDialogue, setTempDialogue] = useState<TemporaryDialogue | null>(null);
   const [dialogueMinimized, setDialogueMinimized] = useState(false);
 
-  // Globally disable right-click context menu & non-primary aux clicks across all browsers
+  // Globally disable right-click context menu & non-primary aux clicks.
+  // Window capture phase only — one listener path covers every browser,
+  // so no per-element onContextMenu props are needed anywhere in the tree.
   useEffect(() => {
     const blockContext = (e: MouseEvent) => {
       e.preventDefault();
@@ -86,11 +96,9 @@ export function App() {
       if (e.button !== 0) e.preventDefault();
     };
     window.addEventListener('contextmenu', blockContext, true);
-    document.addEventListener('contextmenu', blockContext, true);
     window.addEventListener('auxclick', blockAux, true);
     return () => {
       window.removeEventListener('contextmenu', blockContext, true);
-      document.removeEventListener('contextmenu', blockContext, true);
       window.removeEventListener('auxclick', blockAux, true);
     };
   }, []);
@@ -212,7 +220,7 @@ export function App() {
 
   return (
     <ExternalLinkProvider>
-      <div className="app-shell" onContextMenu={(e) => e.preventDefault()}>
+      <div className="app-shell">
         <HudBar
           activeModal={activeModal}
           onSelectNav={handleSelectNav}
@@ -220,11 +228,7 @@ export function App() {
         />
 
         <main className="world-stage" aria-label="Interactive HD-2D Room Diorama">
-          <div
-            ref={stageRef}
-            className="world-stage__canvas-host"
-            onContextMenu={(e) => e.preventDefault()}
-          />
+          <div ref={stageRef} className="world-stage__canvas-host" />
         </main>
 
         <TouchControls

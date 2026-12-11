@@ -23,13 +23,14 @@ export const PROFILE = {
   shortName: 'Dwight',
   handle: 'yatoyataro',
   role: 'Software Developer | Backend-Focused',
-  location: 'Pandacaqui, Mexico, Pampanga, Philippines',
-  phone: '+63-968-379-3466',
-  email: 'dwightjairo.pingul23@gmail.com',
+  // Privacy: province-level only. No phone/email in the client bundle —
+  // anything shipped to the browser is scrapeable. Contact routes through
+  // the public profiles below; the CV is password-locked (see scripts/protect-cv.py).
+  location: 'Pampanga, PH',
   terminalUrl: 'https://yatoyataro.github.io/portfolio_terminal/',
   githubUrl: 'https://github.com/yatoyataro',
   linkedinUrl: 'https://linkedin.com/in/dwightjairopingul',
-  cvUrl: './assets/Dwight_Jairo_Pingul_CV.pdf',
+  cvUrl: './assets/cv.pdf',
   portraitUrl: './assets/portrait-profile-photo.jpg',
   pixelPortraitUrl: './assets/sprites/characters/player-portrait.png',
   summary:

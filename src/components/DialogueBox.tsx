@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import type { PortraitMood } from '../world/playerAtlas';
 import { PlayerPortrait } from './PlayerPortrait';
 
@@ -51,6 +51,27 @@ export function DialogueBox({
     return () => window.clearInterval(id);
   }, [text, isTemporary]);
 
+  const shown = text.slice(0, visibleChars);
+  const finished = visibleChars >= text.length;
+
+  // Keyboard dismissal for temporary dialogues (Space/Enter when finished)
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      if (!isTemporary || !finished) return;
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        onDismissTemp();
+      }
+    },
+    [isTemporary, finished, onDismissTemp]
+  );
+
+  useEffect(() => {
+    if (!isTemporary) return;
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isTemporary, handleKeyDown]);
+
   if (minimized && !isTemporary) {
     return (
       <div className="dialogue-minimized">
@@ -75,9 +96,6 @@ export function DialogueBox({
     );
   }
 
-  const shown = text.slice(0, visibleChars);
-  const finished = visibleChars >= text.length;
-
   const handleBoxClick = () => {
     if (!finished) {
       setVisibleChars(text.length);
@@ -91,6 +109,15 @@ export function DialogueBox({
       <div
         className={`dialogue-box ${isTemporary ? 'dialogue-box--active' : 'dialogue-box--slim'}`}
         onClick={handleBoxClick}
+        tabIndex={isTemporary && finished ? 0 : undefined}
+        role={isTemporary && finished ? 'button' : undefined}
+        aria-label={isTemporary && finished ? 'Press Space or Enter to dismiss' : undefined}
+        onKeyDown={(e) => {
+          if (isTemporary && finished && (e.key === ' ' || e.key === 'Enter')) {
+            e.preventDefault();
+            onDismissTemp();
+          }
+        }}
       >
         {isTemporary && (
           <div className="dialogue-box__portrait-wrap">
@@ -110,7 +137,9 @@ export function DialogueBox({
               <span className={`dialogue-box__speaker ${isCat ? 'dialogue-box__speaker--cat' : ''}`}>
                 {speaker}
               </span>
-              <span className="dialogue-box__controls-hint">Click to dismiss</span>
+              <span className="dialogue-box__controls-hint">
+                {finished ? 'Space/Enter or click to dismiss' : 'Click to finish'}
+              </span>
             </div>
           )}
           <p className="dialogue-box__text">{shown}</p>

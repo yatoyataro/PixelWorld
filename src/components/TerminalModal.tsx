@@ -42,12 +42,37 @@ const BASE_COMMANDS = [
   'clear',
 ];
 
+// Example slugs & keywords in terminal copy are DERIVED from the data modules so
+// this copy follows the data instead of drifting from it (audit M4). Each
+// semantic lookup falls back to the first list entry so examples stay valid.
+const EXAMPLE_PROJECT = PROJECTS[0]?.id ?? 'project';
+const EXAMPLE_SKILL =
+  PROFILE.skills[0]?.items[0]?.split(' ')[0].toLowerCase() ?? 'skill';
+const EXAMPLE_MANHWA =
+  (MANHWA_COLLECTION.find((m) => m.tags.includes('Cats')) ?? MANHWA_COLLECTION[0])?.id ?? 'manhwa';
+const EXAMPLE_ISEKAI =
+  (MANHWA_COLLECTION.find((m) => m.tags.includes('Isekai')) ?? MANHWA_COLLECTION[1])?.id ?? 'manhwa';
+const EXAMPLE_PIXEL_GAME =
+  (GAMES_PLAYED.find((g) => g.tags.some((t) => t.toLowerCase().includes('pixel'))) ?? GAMES_PLAYED[0])
+    ?.id ?? 'game';
+const EXAMPLE_SURVIVAL_GAME =
+  (GAMES_PLAYED.find((g) => g.genre.toLowerCase().includes('survival')) ?? GAMES_PLAYED[0])?.id ??
+  'game';
+const EXAMPLE_CERT = CERTIFICATIONS[0]?.id ?? 'cert';
+const EXAMPLE_TERMINAL_URL = PROFILE.terminalUrl.replace(/^https?:\/\//, '');
+// First word of each skill category — the `skills <category>` filter & Tab candidates.
+const SKILL_CATEGORY_WORDS = [
+  ...new Set(PROFILE.skills.map((g) => g.category.toLowerCase().split(' ')[0])),
+];
+// How many manhwa titles the `hobbies` summary shows inline before "+N more".
+const MANHWA_PREVIEW_COUNT = 7;
+
 const WELCOME_LINES: CliLine[] = [
   { id: 1, kind: 'accent', text: 'YATO-OS v3.0 // KOORUI BUILT-IN WORKSTATION TERMINAL' },
   {
     id: 2,
     kind: 'out',
-    text: 'Type "help" for commands, or try "projects", "view cachedeck", "skills backend", or "hobbies games".',
+    text: `Type "help" for commands, or try "projects", "view ${EXAMPLE_PROJECT}", "skills ${SKILL_CATEGORY_WORDS[1] ?? SKILL_CATEGORY_WORDS[0]}", or "hobbies games".`,
   },
   {
     id: 3,
@@ -83,7 +108,7 @@ export function TerminalModal({
   const [history, setHistory] = useState<string[]>([]);
   const [historyCursor, setHistoryCursor] = useState(-1);
 
-  const nextId = useRef(20);
+  const nextId = useRef(4); // welcome lines use 1-3
   const outputRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -126,7 +151,7 @@ export function TerminalModal({
       pushLines([
         {
           kind: 'out',
-          text: 'Usage: view <project|1-10> | view skill <tech> | view cert <name|1-3> | view hobby <name>',
+          text: `Usage: view <project|1-${PROJECTS.length}> | view skill <tech> | view cert <name|1-${CERTIFICATIONS.length}> | view hobby <name>`,
         },
       ]);
       return;
@@ -256,7 +281,7 @@ export function TerminalModal({
     pushLines([
       {
         kind: 'out',
-        text: `Nothing matched "${arg}". Try "projects" then "view cachedeck" or "view 1", "view skill typescript", "view cert python", or "view hobby eleceed".`,
+        text: `Nothing matched "${arg}". Try "projects" then "view ${EXAMPLE_PROJECT}" or "view 1", "view skill ${EXAMPLE_SKILL}", "view cert ${EXAMPLE_CERT}", or "view hobby ${EXAMPLE_MANHWA}".`,
       },
     ]);
   };
@@ -281,17 +306,17 @@ export function TerminalModal({
           { kind: 'out', text: '  projects               - Numbered + slugged list of all Active & Archived projects' },
           { kind: 'out', text: '  view <name|id>         - Inspect full project dossier (aliases: inspect, cat, show)' },
           { kind: 'out', text: '  view skill <tech>      - Show projects using a given technology' },
-          { kind: 'out', text: '  view cert <name|1-3>   - Show certificate details & verification link' },
+          { kind: 'out', text: `  view cert <name|1-${CERTIFICATIONS.length}>   - Show certificate details & verification link` },
           { kind: 'out', text: '  view hobby <name>      - Show manhwa or game rating, tags & notes' },
           { kind: 'out', text: '  skills [category]      - List skills (e.g. "skills backend", "skills languages")' },
           { kind: 'out', text: '  certs                  - List framed certifications' },
-          { kind: 'out', text: '  hobbies [manhwa|games] - Browse bookshelf titles by category' },
+          { kind: 'out', text: '  hobbies [manhwa|manga|games] - Browse bookshelf titles by category' },
           { kind: 'out', text: '  minchu                 - Check on Minchu the silver tabby cat' },
           { kind: 'out', text: '  open                   - Open external portfolio_terminal (with confirmation)' },
           { kind: 'out', text: '  clear                  - Clear terminal output' },
           {
             kind: 'muted',
-            text: 'Examples: "view cachedeck", "view 2", "view skill typescript", "view hobby eleceed"',
+            text: `Examples: "view ${EXAMPLE_PROJECT}", "view 2", "view skill ${EXAMPLE_SKILL}", "view hobby ${EXAMPLE_MANHWA}"`,
           },
         ]);
         break;
@@ -308,7 +333,7 @@ export function TerminalModal({
             kind: 'out',
             text: `Intern   : ${PROFILE.experience[0].role} @ ${PROFILE.experience[0].organization} (${PROFILE.experience[0].period})`,
           },
-          { kind: 'out', text: `Email    : ${PROFILE.email}` },
+          { kind: 'out', text: 'CV       : password-protected PDF — request the key via LinkedIn' },
           {
             kind: 'muted',
             text: 'Profiles:',
@@ -334,7 +359,7 @@ export function TerminalModal({
           })),
           {
             kind: 'muted',
-            text: 'Type "view <name|id>" (e.g. "view cachedeck" or "view 1") to inspect full details.',
+            text: `Type "view <name|id>" (e.g. "view ${EXAMPLE_PROJECT}" or "view 1") to inspect full details.`,
           },
         ]);
         break;
@@ -398,7 +423,10 @@ export function TerminalModal({
               kind: 'out' as const,
               text: `  ${String(i + 1).padStart(2, ' ')}. ${g.title} (${g.genre})`,
             })),
-            { kind: 'muted', text: 'Tip: Type "view hobby terraria" or "view hobby valheim" for notes.' },
+            {
+              kind: 'muted',
+              text: `Tip: Type "view hobby ${EXAMPLE_PIXEL_GAME}" or "view hobby ${EXAMPLE_SURVIVAL_GAME}" for notes.`,
+            },
           ]);
         } else if (sub === 'manhwa' || sub === 'manga') {
           pushLines([
@@ -407,9 +435,14 @@ export function TerminalModal({
               kind: 'out' as const,
               text: `  ${String(i + 1).padStart(2, ' ')}. ${m.title} [${m.type}${m.chapters ? ` · ${m.chapters}` : ''}]`,
             })),
-            { kind: 'muted', text: 'Tip: Type "view hobby eleceed" or "view hobby latna" for notes.' },
+            {
+              kind: 'muted',
+              text: `Tip: Type "view hobby ${EXAMPLE_MANHWA}" or "view hobby ${EXAMPLE_ISEKAI}" for notes.`,
+            },
           ]);
         } else {
+          const manhwaPreview = MANHWA_COLLECTION.slice(0, MANHWA_PREVIEW_COUNT).map((m) => m.title);
+          const manhwaRest = MANHWA_COLLECTION.length - manhwaPreview.length;
           pushLines([
             { kind: 'accent', text: 'HOBBY BOOKSHELF SUMMARY:' },
             {
@@ -418,7 +451,9 @@ export function TerminalModal({
             },
             {
               kind: 'out',
-              text: `  Manhwa (${MANHWA_COLLECTION.length}): ${MANHWA_COLLECTION.slice(0, 7).map((m) => m.title).join(', ')} + ${MANHWA_COLLECTION.length - 7} more`,
+              text: `  Manhwa (${MANHWA_COLLECTION.length}): ${manhwaPreview.join(', ')}${
+                manhwaRest > 0 ? ` + ${manhwaRest} more` : ''
+              }`,
             },
             {
               kind: 'muted',
@@ -440,7 +475,7 @@ export function TerminalModal({
       case 'open':
         requestExternalNavigation(PROFILE.terminalUrl, 'External Portfolio Terminal');
         pushLines([
-          { kind: 'muted', text: 'Opened confirmation dialog for yatoyataro.github.io/portfolio_terminal/.' },
+          { kind: 'muted', text: `Opened confirmation dialog for ${EXAMPLE_TERMINAL_URL}.` },
         ]);
         break;
 
@@ -518,8 +553,7 @@ export function TerminalModal({
           if (match) setInput(`${parts[0]} hobby ${match}`);
         }
       } else if (cmd === 'skills') {
-        const cats = ['languages', 'backend', 'frontend', 'testing'];
-        const match = cats.find((c) => c.startsWith(last));
+        const match = SKILL_CATEGORY_WORDS.find((c) => c.startsWith(last));
         if (match) setInput(`skills ${match}`);
       } else if (cmd === 'hobbies') {
         const cats = ['manhwa', 'games'];
@@ -534,7 +568,7 @@ export function TerminalModal({
       open={open}
       onClose={onClose}
       title="KOORUI CRT WORKSTATION"
-      subtitle="Built-in interactive CLI • Type 'help' or 'view cachedeck'"
+      subtitle={`Built-in interactive CLI • Type 'help' or 'view ${EXAMPLE_PROJECT}'`}
       wide
       headerExtra={
         <button
@@ -581,7 +615,17 @@ export function TerminalModal({
               </div>
 
               <div className="crt-cli__chips">
-                {['help', 'about', 'projects', 'view cachedeck', 'skills', 'certs', 'hobbies', 'minchu', 'clear'].map(
+                {[
+                  'help',
+                  'about',
+                  'projects',
+                  `view ${EXAMPLE_PROJECT}`,
+                  'skills',
+                  'certs',
+                  'hobbies',
+                  'minchu',
+                  'clear',
+                ].map(
                   (cmd) => (
                     <button
                       key={cmd}

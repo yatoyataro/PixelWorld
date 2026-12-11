@@ -3,11 +3,10 @@ import { PROJECTS, getCabinetLayout } from '../../data/projects';
 
 /**
  * Self-contained HD-2D zone definition for Dwight's Bedroom Workstation.
- * Unified texel density: 16 pixels per world unit (16 PPU).
+ * Unified texel density: 16 pixels per world unit (16 PPU, shared via data/zones.ts).
  * Dynamically scales the filing cabinet bank (1 cabinet = 3 drawers)
  * directly from PROJECTS.length, including red EMPTY tape on leftover drawers.
  */
-export const PPU = 16;
 
 const { cabinetCount, emptySlots } = getCabinetLayout(PROJECTS.length);
 
@@ -60,11 +59,17 @@ const roomCenterOffsetX = (rightWallX + leftWallX) / 2;
 export const BEDROOM_ZONE: ZoneDefinition = {
   id: 'bedroom',
   name: "Yato's Room",
-  subtitle: 'Pandacaqui, Mexico, Pampanga',
+  subtitle: 'Pampanga, PH',
   width: roomWidth,
   height: 8.8,
   depth: 11.4,
   backZ: -3.0,
+  leftWallX,
+  // Room-level lights — the engine reads these instead of hardcoding them.
+  lighting: {
+    ambient: { color: '#fff4e8', intensity: 2.45 },
+    directional: { color: '#ffe9cc', intensity: 0.85, position: [-1.5, 9.5, 6.5] },
+  },
   walkBounds: {
     minX: leftWallX + 1.35,
     maxX: rightWallX - 1.35,
@@ -107,6 +112,8 @@ export const BEDROOM_ZONE: ZoneDefinition = {
       y: 0,
       z: -2.94,
       interactableId: 'sliding-door',
+      // Flat architectural sprite flush against the wall — no floor contact shadow.
+      noGroundShadow: true,
     },
     {
       id: 'poinsettia-curtains',
@@ -223,7 +230,11 @@ export const BEDROOM_ZONE: ZoneDefinition = {
       x: -2.6,
       y: 2.02,
       z: -1.84,
+      // Pink charging-tablet glow — soft and close-range (light derives from this data).
       castGlowColor: '#ff9ec4',
+      castGlowIntensity: 1.0,
+      castGlowRadius: 3.6,
+      castGlowPulseSpeed: 3.8,
     },
 
     // --- Center Workstation: Main Red-Cloth Desk + KOORUI Monitor + Peripherals ---
@@ -266,7 +277,14 @@ export const BEDROOM_ZONE: ZoneDefinition = {
       y: 2.06,
       z: -2.0,
       interactableId: 'terminal',
+      // Monitor glow (values preserve the legacy hardcoded monitorLight exactly).
       castGlowColor: '#5ce1e6',
+      castGlowIntensity: 1.95,
+      castGlowRadius: 6.2,
+      castGlowDecay: 1.6,
+      castGlowY: 2.95,
+      castGlowPulseSpeed: 3.2,
+      castGlowPulseAmp: 0.113,
     },
     {
       id: 'desk-peripherals',
@@ -291,7 +309,14 @@ export const BEDROOM_ZONE: ZoneDefinition = {
       x: 2.75,
       y: 0.0,
       z: -1.96,
+      // Tower RGB glow (values preserve the legacy hardcoded pcGlowLight exactly).
       castGlowColor: '#ff8a3d',
+      castGlowIntensity: 1.05,
+      castGlowRadius: 4.4,
+      castGlowDecay: 1.8,
+      castGlowY: 1.35,
+      castGlowPulseSpeed: 5.4,
+      castGlowPulseAmp: 0.133,
       volumeBox: {
         w: 1.45,
         h: 2.15,
@@ -456,7 +481,7 @@ export const BEDROOM_ZONE: ZoneDefinition = {
       label: 'Sliding Glass Door',
       actionHint: 'Peek Outside',
       dialogue:
-        'The sliding glass door leads outside toward Pandacaqui, Pampanga State University, and PhilHealth RO-III — future PixelWorld zones await beyond!',
+        'The sliding glass door leads outside toward Pampanga State University and PhilHealth RO-III — future PixelWorld zones await beyond!',
       x: -3.55,
       y: 2.4,
       z: -2.6,
@@ -464,6 +489,9 @@ export const BEDROOM_ZONE: ZoneDefinition = {
       standX: -3.55,
       standZ: -0.95,
       badgeY: 4.95,
+      // Linked zone exit: until 'pampanga-street' is registered, interacting
+      // shows the exit's lockedMessage (engine reads zone.exits via this link).
+      exitId: 'door-to-street',
     },
   ],
   exits: [

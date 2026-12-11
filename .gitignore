@@ -16,3 +16,12 @@ dist/
 Thumbs.db
 desktop.ini
 *.log
+
+# graphify knowledge graph (generated, rebuilt by hooks)
+graphify-out/
+
+# Local project tracker & notes (never commit — includes AI tool config)
+.notes/
+
+# Local browser-repro scratch (Playwright scripts for interaction debugging)
+tmp-repro/
