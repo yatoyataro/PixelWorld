@@ -1782,3 +1782,202 @@ dialog.pixel-dialog::backdrop {
     padding: 12px;
   }
 }
+
+/* ================= YATO-OS desktop shell (PcDesktop) ================= */
+
+/* crt-screen becomes a vertical stack: active view flexes, taskbar fixed */
+.crt-screen {
+  display: flex;
+  flex-direction: column;
+}
+
+.pc-view {
+  flex: 1 1 0;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.pc-view[hidden] {
+  display: none !important;
+}
+
+.pc-view--app {
+  display: flex;
+  flex-direction: column;
+}
+
+.pc-view__body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pc-view__body .crt-cli {
+  flex: 1 1 0;
+  height: auto;
+}
+
+/* Desktop wallpaper: subtle grid over a CRT glow, pure background (no repaint cost) */
+.pc-view--desktop {
+  background:
+    linear-gradient(rgba(60, 212, 232, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(60, 212, 232, 0.05) 1px, transparent 1px),
+    radial-gradient(ellipse at 20% 15%, #16222e 0%, #0a1019 70%);
+  background-size:
+    24px 24px,
+    24px 24px,
+    100% 100%;
+}
+
+.pc-icons {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pc-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 84px;
+  min-height: 68px;
+  padding: 10px 12px;
+  background: rgba(10, 16, 25, 0.72);
+  border: 2px solid #2b3a4a;
+  color: var(--text-light);
+  font-family: var(--font-pixel);
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  text-align: center;
+}
+
+.pc-icon svg {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+
+.pc-icon:hover,
+.pc-icon:focus-visible {
+  border-color: #57e6b8;
+  color: #57e6b8;
+}
+
+.pc-icon:active {
+  transform: translateY(1px);
+}
+
+.pc-wordmark {
+  position: absolute;
+  right: 18px;
+  bottom: 12px;
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  color: rgba(158, 183, 219, 0.55);
+  letter-spacing: 0.14em;
+  pointer-events: none;
+}
+
+/* App titlebar (inside the view, above taskbar) */
+.pc-titlebar {
+  flex: 0 0 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  background: rgba(11, 18, 28, 0.92);
+  border-bottom: 2px solid #2b3a4a;
+}
+
+.pc-titlebar__label {
+  font-family: var(--font-pixel);
+  font-size: 0.66rem;
+  letter-spacing: 0.18em;
+  color: var(--text-muted);
+}
+
+.pc-titlebar__close {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 2px solid #2b3a4a;
+  color: var(--text-light);
+  font-family: var(--font-pixel);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.pc-titlebar__close:hover,
+.pc-titlebar__close:focus-visible {
+  border-color: #e8695e;
+  color: #e8695e;
+}
+
+/* Taskbar: 44px tall so the power button meets the 44px touch target */
+.pc-taskbar {
+  flex: 0 0 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  background: rgba(11, 18, 28, 0.95);
+  border-top: 2px solid #2b3a4a;
+}
+
+.pc-power {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 2px solid #2b3a4a;
+  color: #e8695e;
+  cursor: pointer;
+  padding: 0;
+}
+
+.pc-power svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.pc-power:hover,
+.pc-power:focus-visible {
+  border-color: #e8695e;
+  background: rgba(232, 105, 94, 0.12);
+}
+
+.pc-power:active {
+  transform: translateY(1px);
+}
+
+.pc-clock {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .pc-clock {
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+  }
+
+  .pc-icon {
+    min-width: 76px;
+    min-height: 64px;
+  }
+}

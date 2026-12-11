@@ -1,7 +1,8 @@
 import { PixelDialog } from './PixelDialog';
 import { useExternalLink } from './ExternalLinkProvider';
 import { PROFILE } from '../data/profile';
-import { TerminalApp, EXAMPLE_PROJECT } from './TerminalApp';
+import { TerminalApp } from './TerminalApp';
+import { PcDesktop } from './PcDesktop';
 
 interface TerminalModalProps {
   open: boolean;
@@ -21,7 +22,7 @@ export function TerminalModal({
       open={open}
       onClose={onClose}
       title="KOORUI CRT WORKSTATION"
-      subtitle={`Built-in interactive CLI • Type 'help' or 'view ${EXAMPLE_PROJECT}'`}
+      subtitle={`YATO-OS desktop • Apps: Terminal, Browser`}
       wide
       headerExtra={
         <button
@@ -35,7 +36,12 @@ export function TerminalModal({
         </button>
       }
     >
-      <TerminalApp onOpenProjectInCabinet={onOpenProjectInCabinet} />
+      <PcDesktop
+        onClose={onClose}
+        renderTerminal={() => (
+          <TerminalApp onOpenProjectInCabinet={onOpenProjectInCabinet} />
+        )}
+      />
     </PixelDialog>
   );
 }

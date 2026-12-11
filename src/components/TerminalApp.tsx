@@ -93,7 +93,6 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
   const { requestExternalNavigation } = useExternalLink();
   const [lines, setLines] = useState<CliLine[]>(WELCOME_LINES);
   const [input, setInput] = useState('');
-  const [scanlines, setScanlines] = useState(true);
   const [history, setHistory] = useState<string[]>([]);
   const [historyCursor, setHistoryCursor] = useState(-1);
 
@@ -553,96 +552,75 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
   };
 
   return (
-    <div className="crt-shell">
-      <div className="crt-bezel">
-        <div className={`crt-screen ${scanlines ? '' : 'crt-screen--clean'}`}>
-          <div className="crt-cli">
-            <div className="crt-cli__output" ref={outputRef}>
-              {lines.map((line) => (
-                <div key={line.id} className={`crt-cli__line crt-cli__line--${line.kind}`}>
-                  <div>{line.text}</div>
-                  {line.actions && (
-                    <div className="crt-inline-actions">
-                      {line.actions.map((act) => (
-                        <button
-                          key={act.label}
-                          type="button"
-                          className="crt-action-chip"
-                          onClick={() => {
-                            if (act.kind === 'external' && act.url) {
-                              requestExternalNavigation(act.url, act.label);
-                            } else if (act.kind === 'cabinet' && act.projectId) {
-                              onOpenProjectInCabinet(act.projectId);
-                            }
-                          }}
-                        >
-                          {act.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <div className="crt-cli__chips">
-              {[
-                'help',
-                'about',
-                'projects',
-                `view ${EXAMPLE_PROJECT}`,
-                'skills',
-                'certs',
-                'hobbies',
-                'minchu',
-                'clear',
-              ].map(
-                (cmd) => (
+    <div className="crt-cli">
+      <div className="crt-cli__output" ref={outputRef}>
+        {lines.map((line) => (
+          <div key={line.id} className={`crt-cli__line crt-cli__line--${line.kind}`}>
+            <div>{line.text}</div>
+            {line.actions && (
+              <div className="crt-inline-actions">
+                {line.actions.map((act) => (
                   <button
-                    key={cmd}
+                    key={act.label}
                     type="button"
-                    className="crt-chip"
-                    onClick={() => runCommand(cmd)}
+                    className="crt-action-chip"
+                    onClick={() => {
+                      if (act.kind === 'external' && act.url) {
+                        requestExternalNavigation(act.url, act.label);
+                      } else if (act.kind === 'cabinet' && act.projectId) {
+                        onOpenProjectInCabinet(act.projectId);
+                      }
+                    }}
                   >
-                    {cmd}
+                    {act.label}
                   </button>
-                )
-              )}
-            </div>
-
-            <form className="crt-cli__form" onSubmit={handleSubmit}>
-              <span className="crt-cli__prompt">yato@pixelworld:~$</span>
-              <input
-                type="text"
-                className="crt-cli__input"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={handleInputKeyDown}
-                placeholder="type a command (Tab to autocomplete)..."
-                aria-label="Local CLI command input"
-              />
-              <button type="submit" className="pixel-btn pixel-btn--accent">
-                RUN
-              </button>
-            </form>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
-
-        <div className="crt-bezel__footer">
-          <span className="crt-bezel__brand">↑/↓ HISTORY · TAB AUTOCOMPLETE</span>
-          <div className="crt-bezel__right">
-            <button
-              type="button"
-              className="crt-footer-link"
-              onClick={() => setScanlines((s) => !s)}
-              aria-pressed={scanlines}
-            >
-              CRT SCANLINES: {scanlines ? 'ON' : 'OFF'}
-            </button>
-            <span className="crt-bezel__led" aria-hidden="true" />
-          </div>
-        </div>
+        ))}
       </div>
+
+      <div className="crt-cli__chips">
+        {[
+          'help',
+          'about',
+          'projects',
+          `view ${EXAMPLE_PROJECT}`,
+          'skills',
+          'certs',
+          'hobbies',
+          'minchu',
+          'clear',
+        ].map(
+          (cmd) => (
+            <button
+              key={cmd}
+              type="button"
+              className="crt-chip"
+              onClick={() => runCommand(cmd)}
+            >
+              {cmd}
+            </button>
+          )
+        )}
+      </div>
+
+      <form className="crt-cli__form" onSubmit={handleSubmit}>
+        <span className="crt-cli__prompt">yato@pixelworld:~$</span>
+        <input
+          type="text"
+          className="crt-cli__input"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={handleInputKeyDown}
+          placeholder="type a command (Tab to autocomplete)..."
+          aria-label="Local CLI command input"
+        />
+        <button type="submit" className="pixel-btn pixel-btn--accent">
+          RUN
+        </button>
+      </form>
     </div>
   );
 }
