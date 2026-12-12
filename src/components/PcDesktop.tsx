@@ -31,6 +31,20 @@ function PowerGlyph() {
 }
 
 /**
+ * Clock leaf: the 1 s tick updates state HERE and only re-renders this node.
+ * Owning the hook in PcDesktop re-rendered the whole shell every second
+ * (review Y3) — the tick must not touch the desktop, views or taskbar.
+ */
+function PcClock() {
+  const clock = useLiveClock();
+  return (
+    <span className="pc-clock" data-pc="clock">
+      {clock}
+    </span>
+  );
+}
+
+/**
  * YATO-OS desktop shell living on the CRT screen. The desktop (app icons),
  * the terminal view and the taskbar are all mounted at once — views only
  * toggle the `hidden` attribute so terminal scrollback and focus state
@@ -49,7 +63,8 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
   // effect, which reads as the monitor warming up.
   const [booted, setBooted] = useState(false);
   const screenLive = active && booted;
-  const clock = useLiveClock();
+  const terminalIconRef = useRef<HTMLButtonElement>(null);
+  const focusReturnRef = useRef(false);
   const terminalViewRef = useRef<HTMLDivElement>(null);
   const offGuardRef = useRef<number | null>(null);
 
@@ -59,6 +74,16 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
       if (offGuardRef.current !== null) window.clearTimeout(offGuardRef.current);
     };
   }, [active]);
+
+  // Keyboard users get focus handed back to the app's icon when they close it
+  // (review Y6) — otherwise it strands on the now-hidden back button. Task 5
+  // extends this to the Browser icon when the second app lands.
+  useEffect(() => {
+    if (view === 'desktop' && focusReturnRef.current) {
+      focusReturnRef.current = false;
+      terminalIconRef.current?.focus();
+    }
+  }, [view]);
 
   // Power off: play the CRT collapse, then unmount the dialog. Reduced-motion
   // users skip straight to the close (all PC animations render instantly there).
@@ -99,7 +124,13 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
         >
           <div className="pc-view pc-view--desktop" data-pc="desktop" hidden={view !== 'desktop'}>
             <div className="pc-icons">
-              <button type="button" className="pc-icon" data-pc-icon="terminal" onClick={() => setView('terminal')}>
+              <button
+                type="button"
+                className="pc-icon"
+                data-pc-icon="terminal"
+                ref={terminalIconRef}
+                onClick={() => setView('terminal')}
+              >
                 <TerminalGlyph />
                 <span>Terminal</span>
               </button>
@@ -114,7 +145,10 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
                 type="button"
                 className="pc-titlebar__close"
                 data-pc="back"
-                onClick={() => setView('desktop')}
+                onClick={() => {
+                  focusReturnRef.current = true;
+                  setView('desktop');
+                }}
                 aria-label="Back to desktop"
               >
                 ✕
@@ -127,7 +161,7 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
             <button type="button" className="pc-power" data-pc="power" onClick={handlePower} aria-label="Power off workstation">
               <PowerGlyph />
             </button>
-            <span className="pc-clock" data-pc="clock">{clock}</span>
+            <PcClock />
           </div>
         </div>
 

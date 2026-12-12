@@ -55,10 +55,11 @@ export function DialogueBox({
   const finished = visibleChars >= text.length;
 
   // Keyboard dismissal for temporary dialogues (Space/Enter when finished).
-  // Never hijack keys aimed at an editable field: after interacting, the CLI
-  // input can be focused while the interaction dialogue is still on screen,
-  // and preventDefault here would swallow its Enter submits and Space chars
-  // for the dialogue's whole TTL. Mirrors the engine's own input guard.
+  // Never hijack keys with a legitimate target elsewhere: a button fires its
+  // click as the default action of Space/Enter, so preventDefault here would
+  // cancel that click (the desktop shell made this the default keyboard path —
+  // review Y1), editable fields need their characters (DB-1), and while a modal
+  // is open the dialogue is behind it and keys belong there.
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (!isTemporary || !finished) return;
@@ -68,6 +69,13 @@ export function DialogueBox({
       ) {
         return;
       }
+      if (
+        e.target instanceof HTMLElement &&
+        e.target.closest('button, a, select, summary, [role="button"], [contenteditable]')
+      ) {
+        return;
+      }
+      if (document.querySelector('dialog[open]')) return;
       if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
         onDismissTemp();

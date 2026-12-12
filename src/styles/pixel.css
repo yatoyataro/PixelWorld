@@ -1832,12 +1832,13 @@ dialog.pixel-dialog::backdrop {
     100% 100%;
 }
 
+/* App icons sit side by side in the top-left corner (owner ruling Q3) */
 .pc-icons {
   position: absolute;
   top: 18px;
   left: 18px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   gap: 10px;
 }
 
@@ -1886,9 +1887,10 @@ dialog.pixel-dialog::backdrop {
   pointer-events: none;
 }
 
-/* App titlebar (inside the view, above taskbar) */
+/* App titlebar (inside the view, above taskbar) — 44px tall so the back
+   button matches the taskbar's 44px touch-target rule (review Y5) */
 .pc-titlebar {
-  flex: 0 0 40px;
+  flex: 0 0 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1905,8 +1907,8 @@ dialog.pixel-dialog::backdrop {
 }
 
 .pc-titlebar__close {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   background: transparent;
