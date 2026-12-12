@@ -37,6 +37,8 @@ export function TerminalModal({
       }
     >
       <PcDesktop
+        key={open ? 'on' : 'off'}
+        active={open}
         onClose={onClose}
         renderTerminal={() => (
           <TerminalApp onOpenProjectInCabinet={onOpenProjectInCabinet} />

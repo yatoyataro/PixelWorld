@@ -1981,3 +1981,55 @@ dialog.pixel-dialog::backdrop {
     min-height: 64px;
   }
 }
+
+/* CRT power-off: flash → collapse to line → dot → fade. Transform/opacity/filter
+   only, so the whole sequence rides the compositor. */
+@keyframes crt-off {
+  0% {
+    transform: scale(1, 1);
+    filter: brightness(1);
+    opacity: 1;
+  }
+  16% {
+    transform: scale(1, 1);
+    filter: brightness(2.2);
+    opacity: 1;
+  }
+  38% {
+    transform: scale(1, 0.008);
+    filter: brightness(3);
+    opacity: 1;
+  }
+  62% {
+    transform: scale(0.35, 0.008);
+    filter: brightness(2.4);
+    opacity: 1;
+  }
+  82% {
+    transform: scale(0.03, 0.006);
+    filter: brightness(1.6);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(0.002, 0.002);
+    filter: brightness(0.4);
+    opacity: 0;
+  }
+}
+
+.crt-screen--off {
+  animation: crt-off 600ms cubic-bezier(0.2, 0.6, 0.3, 1) forwards;
+  pointer-events: none;
+}
+
+/* First paint of a fresh boot stays dark (bezel + glass only). Cleared right
+   after mount; see PcDesktop's booted state for why the flash needs this. */
+.crt-screen--dark {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crt-screen--off {
+    animation: none;
+  }
+}

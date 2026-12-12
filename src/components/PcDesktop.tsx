@@ -4,6 +4,8 @@ import { useLiveClock } from '../hooks/useLiveClock';
 export type PcView = 'desktop' | 'terminal';
 
 interface PcDesktopProps {
+  /** Whether the host dialog is open. False mounts (the closing remount) stay dark. */
+  active: boolean;
   onClose: () => void;
   renderTerminal: () => ReactNode;
 }
@@ -35,11 +37,51 @@ function PowerGlyph() {
  * survive every switch. The taskbar (power + clock) is a sibling of the
  * views, so it stays reachable from anywhere in the OS.
  */
-export function PcDesktop({ onClose, renderTerminal }: PcDesktopProps) {
+export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
   const [view, setView] = useState<PcView>('desktop');
   const [scanlines, setScanlines] = useState(true);
+  const [poweringDown, setPoweringDown] = useState(false);
+  // Screen visibility is prop-derived, not effect-timed, so it can never race
+  // the dialog close: after a power-off, the closing remount (active=false)
+  // paints the dark CRT while the dialog is still open for one effect cycle —
+  // a bright first frame there would flash between the CRT-off animation and
+  // dialog.close(). A live mount (active=true) reveals right after its mount
+  // effect, which reads as the monitor warming up.
+  const [booted, setBooted] = useState(false);
+  const screenLive = active && booted;
   const clock = useLiveClock();
   const terminalViewRef = useRef<HTMLDivElement>(null);
+  const offGuardRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (active) setBooted(true);
+    return () => {
+      if (offGuardRef.current !== null) window.clearTimeout(offGuardRef.current);
+    };
+  }, [active]);
+
+  // Power off: play the CRT collapse, then unmount the dialog. Reduced-motion
+  // users skip straight to the close (all PC animations render instantly there).
+  const handlePower = () => {
+    if (poweringDown) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      onClose();
+      return;
+    }
+    setPoweringDown(true);
+    // Guard: if animationend never fires (background tab, GPU hiccup) close anyway.
+    offGuardRef.current = window.setTimeout(() => onClose(), 800);
+  };
+
+  const handleScreenAnimationEnd = (e: React.AnimationEvent<HTMLDivElement>) => {
+    if (!poweringDown || e.animationName !== 'crt-off') return;
+    if (offGuardRef.current !== null) {
+      window.clearTimeout(offGuardRef.current);
+      offGuardRef.current = null;
+    }
+    onClose();
+  };
 
   // Keyboard users land straight on the CLI input when the terminal view opens.
   useEffect(() => {
@@ -51,7 +93,10 @@ export function PcDesktop({ onClose, renderTerminal }: PcDesktopProps) {
   return (
     <div className="crt-shell">
       <div className="crt-bezel">
-        <div className={`crt-screen ${scanlines ? '' : 'crt-screen--clean'}`}>
+        <div
+          className={`crt-screen ${scanlines ? '' : 'crt-screen--clean'} ${poweringDown ? 'crt-screen--off' : ''} ${screenLive ? '' : 'crt-screen--dark'}`}
+          onAnimationEnd={handleScreenAnimationEnd}
+        >
           <div className="pc-view pc-view--desktop" data-pc="desktop" hidden={view !== 'desktop'}>
             <div className="pc-icons">
               <button type="button" className="pc-icon" data-pc-icon="terminal" onClick={() => setView('terminal')}>
@@ -79,7 +124,7 @@ export function PcDesktop({ onClose, renderTerminal }: PcDesktopProps) {
           </div>
 
           <div className="pc-taskbar">
-            <button type="button" className="pc-power" data-pc="power" onClick={onClose} aria-label="Power off workstation">
+            <button type="button" className="pc-power" data-pc="power" onClick={handlePower} aria-label="Power off workstation">
               <PowerGlyph />
             </button>
             <span className="pc-clock" data-pc="clock">{clock}</span>
