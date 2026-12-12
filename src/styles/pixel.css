@@ -1817,6 +1817,7 @@ dialog.pixel-dialog::backdrop {
 
 .pc-view__body .crt-cli {
   flex: 1 1 0;
+  min-height: 0; /* override the automatic minimum size so the CLI stays inside .pc-view__body and the output can scroll */
   height: auto;
 }
 
