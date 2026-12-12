@@ -1955,6 +1955,93 @@ dialog.pixel-dialog::backdrop {
   color: #e8695e;
 }
 
+/* Browser titlebar's external-handoff button (44px touch target like the back
+   button; mint hover distinguishes "leaves for the real web" from "goes back") */
+.pc-titlebar__ext {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 2px solid #2b3a4a;
+  color: var(--text-light);
+  cursor: pointer;
+}
+
+.pc-titlebar__ext svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+.pc-titlebar__ext:hover,
+.pc-titlebar__ext:focus-visible {
+  border-color: #57e6b8;
+  color: #57e6b8;
+}
+
+/* Browser app body: the iframe fills everything under the titlebar. No chrome
+   of its own — the view's titlebar is the only OS-level control. */
+.pc-browser {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  background: #0a1019;
+}
+
+.pc-browser__frame {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: #ffffff;
+}
+
+.pc-browser__loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #0a1019;
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  letter-spacing: 0.2em;
+  color: var(--text-muted);
+}
+
+.pc-browser__loading-track {
+  width: 180px;
+  height: 12px;
+  padding: 2px;
+  border: 2px solid #2b3a4a;
+  background: #060b12;
+  overflow: hidden;
+}
+
+.pc-browser__loading-bar {
+  width: 40%;
+  height: 100%;
+  background: var(--pixel-mint);
+  animation: pc-browser-load 1.1s steps(4) infinite;
+}
+
+@keyframes pc-browser-load {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pc-browser__loading-bar {
+    animation: none;
+    transform: translateX(75%);
+  }
+}
+
 /* Taskbar: 44px tall so the power button meets the 44px touch target */
 .pc-taskbar {
   flex: 0 0 44px;

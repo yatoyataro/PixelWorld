@@ -29,6 +29,8 @@ export const PROFILE = {
   // cv-mailer Cloudflare Worker (see workers/cv-mailer/).
   location: 'Pampanga, PH',
   terminalUrl: 'https://yatoyataro.github.io/portfolio_terminal/',
+  // Home page loaded inside the YATO-OS browser app (chrome-less iframe).
+  browserHomeUrl: 'https://yatoyataro.github.io/pixel_computer_view_portfolio/',
   githubUrl: 'https://github.com/yatoyataro',
   linkedinUrl: 'https://linkedin.com/in/dwightjairopingul',
   portraitUrl: './assets/portrait-profile-photo.jpg',

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLiveClock } from '../hooks/useLiveClock';
+import { useExternalLink } from './ExternalLinkProvider';
+import { PROFILE } from '../data/profile';
+import { BrowserApp } from './BrowserApp';
 
-export type PcView = 'desktop' | 'terminal';
+export type PcView = 'desktop' | 'terminal' | 'browser';
 
 interface PcDesktopProps {
   /** Whether the host dialog is open. False mounts (the closing remount) stay dark. */
@@ -26,6 +29,26 @@ function PowerGlyph() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
       <path d="M12 3v8" />
       <path d="M6.3 6.5a8 8 0 1 0 11.4 0" />
+    </svg>
+  );
+}
+
+function GlobeGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="11" r="8" />
+      <path d="M4 11h16" />
+      <path d="M12 3c2.6 2.3 4 5 4 8s-1.4 5.7-4 8c-2.6-2.3-4-5-4-8s1.4-5.7 4-8z" />
+      <path d="M9 21h6" />
+    </svg>
+  );
+}
+
+function ExternalGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 5h10v10" />
+      <path d="M19 5L7 17" />
     </svg>
   );
 }
@@ -64,9 +87,12 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
   const [booted, setBooted] = useState(false);
   const screenLive = active && booted;
   const terminalIconRef = useRef<HTMLButtonElement>(null);
-  const focusReturnRef = useRef(false);
+  const browserIconRef = useRef<HTMLButtonElement>(null);
+  const focusReturnRef = useRef<'terminal' | 'browser' | null>(null);
   const terminalViewRef = useRef<HTMLDivElement>(null);
+  const browserViewRef = useRef<HTMLDivElement>(null);
   const offGuardRef = useRef<number | null>(null);
+  const { requestExternalNavigation } = useExternalLink();
 
   useEffect(() => {
     if (active) setBooted(true);
@@ -76,12 +102,13 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
   }, [active]);
 
   // Keyboard users get focus handed back to the app's icon when they close it
-  // (review Y6) — otherwise it strands on the now-hidden back button. Task 5
-  // extends this to the Browser icon when the second app lands.
+  // (review Y6) — otherwise it strands on the now-hidden back button. Which
+  // app they came from decides the icon (Y6 extension, plan Task 5).
   useEffect(() => {
     if (view === 'desktop' && focusReturnRef.current) {
-      focusReturnRef.current = false;
-      terminalIconRef.current?.focus();
+      const origin = focusReturnRef.current;
+      focusReturnRef.current = null;
+      (origin === 'browser' ? browserIconRef : terminalIconRef).current?.focus();
     }
   }, [view]);
 
@@ -108,10 +135,14 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
     onClose();
   };
 
-  // Keyboard users land straight on the CLI input when the terminal view opens.
+  // Keyboard users land straight on the CLI input when the terminal view opens,
+  // and on the browser frame itself when the browser view opens (focusable
+  // cross-origin frame → the embedded site scrolls from the keyboard).
   useEffect(() => {
     if (view === 'terminal') {
       terminalViewRef.current?.querySelector<HTMLInputElement>('.crt-cli__input')?.focus();
+    } else if (view === 'browser') {
+      browserViewRef.current?.querySelector<HTMLIFrameElement>('[data-pc-browser-frame]')?.focus();
     }
   }, [view]);
 
@@ -134,6 +165,16 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
                 <TerminalGlyph />
                 <span>Terminal</span>
               </button>
+              <button
+                type="button"
+                className="pc-icon"
+                data-pc-icon="browser"
+                ref={browserIconRef}
+                onClick={() => setView('browser')}
+              >
+                <GlobeGlyph />
+                <span>Browser</span>
+              </button>
             </div>
             <span className="pc-wordmark" aria-hidden="true">YATO-OS v3.0</span>
           </div>
@@ -146,7 +187,7 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
                 className="pc-titlebar__close"
                 data-pc="back"
                 onClick={() => {
-                  focusReturnRef.current = true;
+                  focusReturnRef.current = 'terminal';
                   setView('desktop');
                 }}
                 aria-label="Back to desktop"
@@ -155,6 +196,36 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
               </button>
             </div>
             <div className="pc-view__body">{renderTerminal()}</div>
+          </div>
+
+          <div className="pc-view pc-view--app" data-pc="browser-view" hidden={view !== 'browser'} ref={browserViewRef}>
+            <div className="pc-titlebar">
+              <button
+                type="button"
+                className="pc-titlebar__close"
+                data-pc="back"
+                onClick={() => {
+                  focusReturnRef.current = 'browser';
+                  setView('desktop');
+                }}
+                aria-label="Back to desktop"
+              >
+                ✕
+              </button>
+              <span className="pc-titlebar__label">BROWSER</span>
+              <button
+                type="button"
+                className="pc-titlebar__ext"
+                data-pc="browser-external"
+                onClick={() => requestExternalNavigation(PROFILE.browserHomeUrl, 'Portfolio Site')}
+                aria-label="Open the portfolio site in a new tab"
+              >
+                <ExternalGlyph />
+              </button>
+            </div>
+            <div className="pc-view__body pc-view__body--frame">
+              <BrowserApp />
+            </div>
           </div>
 
           <div className="pc-taskbar">
