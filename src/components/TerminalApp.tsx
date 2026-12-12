@@ -1,23 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useExternalLink } from './ExternalLinkProvider';
+import { useTypewriter, type CliActionChip, type TypewriterEntry } from '../hooks/useTypewriter';
 import { PROFILE } from '../data/profile';
 import { PROJECTS, getCabinetLayout, type ProjectItem } from '../data/projects';
 import { CERTIFICATIONS } from '../data/certifications';
 import { GAMES_PLAYED, MANHWA_COLLECTION } from '../data/hobbies';
-
-export interface CliActionChip {
-  label: string;
-  kind: 'external' | 'cabinet';
-  url?: string;
-  projectId?: string;
-}
-
-interface CliLine {
-  id: number;
-  kind: 'cmd' | 'out' | 'accent' | 'muted';
-  text: string;
-  actions?: CliActionChip[];
-}
 
 const BASE_COMMANDS = [
   'help',
@@ -60,15 +47,13 @@ const SKILL_CATEGORY_WORDS = [
 // How many manhwa titles the `hobbies` summary shows inline before "+N more".
 const MANHWA_PREVIEW_COUNT = 7;
 
-const WELCOME_LINES: CliLine[] = [
-  { id: 1, kind: 'accent', text: 'YATO-OS v3.0 // KOORUI BUILT-IN WORKSTATION TERMINAL' },
+const WELCOME_LINES: TypewriterEntry[] = [
+  { kind: 'accent', text: 'YATO-OS v3.0 // KOORUI BUILT-IN WORKSTATION TERMINAL' },
   {
-    id: 2,
     kind: 'out',
     text: `Type "help" for commands, or try "projects", "view ${EXAMPLE_PROJECT}", "skills ${SKILL_CATEGORY_WORDS[1] ?? SKILL_CATEGORY_WORDS[0]}", or "hobbies games".`,
   },
   {
-    id: 3,
     kind: 'muted',
     text: 'Tip: Use ↑/↓ for command history and Tab to autocomplete commands & project slugs.',
   },
@@ -91,13 +76,14 @@ function findProject(query: string): ProjectItem | undefined {
 
 export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet: (projectId: string) => void }) {
   const { requestExternalNavigation } = useExternalLink();
-  const [lines, setLines] = useState<CliLine[]>(WELCOME_LINES);
+  const { lines, isTyping, enqueue, clear: clearTypewriter, skip } = useTypewriter(WELCOME_LINES);
   const [input, setInput] = useState('');
   const [history, setHistory] = useState<string[]>([]);
   const [historyCursor, setHistoryCursor] = useState(-1);
 
-  const nextId = useRef(4); // welcome lines use 1-3
+  const rootRef = useRef<HTMLDivElement>(null);
   const outputRef = useRef<HTMLDivElement>(null);
+  const welcomeQueuedRef = useRef(false);
 
   useEffect(() => {
     if (outputRef.current) {
@@ -105,11 +91,38 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
     }
   }, [lines]);
 
-  const pushLines = (entries: Array<Omit<CliLine, 'id'>>) => {
-    setLines((prev) => [...prev, ...entries.map((e) => ({ id: nextId.current++, ...e }))]);
-  };
+  // The welcome boots when the terminal view first becomes visible — the app
+  // mounts with the PC on the (hidden) desktop, so typing must wait for the
+  // view switch, not for the mount.
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || welcomeQueuedRef.current) return;
+    const queueWelcome = () => {
+      if (welcomeQueuedRef.current) return;
+      welcomeQueuedRef.current = true;
+      enqueue(WELCOME_LINES);
+    };
+    if (typeof IntersectionObserver === 'undefined') {
+      queueWelcome();
+      return;
+    }
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        io.disconnect();
+        queueWelcome();
+      }
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [enqueue]);
 
-  const renderProjectDossier = (p: ProjectItem) => {
+  // The blinking block cursor sits at the end of the newest incomplete text
+  // (the single line the queue is revealing) and exists only while typing.
+  const cursorLineId = isTyping
+    ? (lines.find((l) => l.revealed < l.text.length)?.id ?? null)
+    : null;
+
+  const renderProjectDossier = (p: ProjectItem, push: (entries: TypewriterEntry[]) => void) => {
     const actions: CliActionChip[] = [
       { label: 'GitHub Repo ↗', kind: 'external', url: p.repoUrl },
       ...(p.liveUrl ? [{ label: 'Live Site ↗', kind: 'external' as const, url: p.liveUrl }] : []),
@@ -119,7 +132,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
       { label: '[Open in Filing Cabinet]', kind: 'cabinet', projectId: p.id },
     ];
 
-    pushLines([
+    push([
       {
         kind: 'accent',
         text: `=== ${p.drawerCode} :: ${p.title.toUpperCase()} [${p.lifecycle} · ${p.year}] ===`,
@@ -133,10 +146,10 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
     ]);
   };
 
-  const handleViewCommand = (argRaw: string) => {
+  const handleViewCommand = (argRaw: string, push: (entries: TypewriterEntry[]) => void) => {
     const arg = argRaw.trim();
     if (!arg) {
-      pushLines([
+      push([
         {
           kind: 'out',
           text: `Usage: view <project|1-${PROJECTS.length}> | view skill <tech> | view cert <name|1-${CERTIFICATIONS.length}> | view hobby <name>`,
@@ -161,11 +174,11 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
       );
 
       if (matchingGroups.length === 0 && matchingProjects.length === 0) {
-        pushLines([{ kind: 'out', text: `No skill or project matched "${arg.slice(6).trim()}".` }]);
+        push([{ kind: 'out', text: `No skill or project matched "${arg.slice(6).trim()}".` }]);
         return;
       }
 
-      pushLines([
+      push([
         { kind: 'accent', text: `=== SKILL TRACE :: ${arg.slice(6).trim().toUpperCase()} ===` },
         ...(matchingGroups.length > 0
           ? matchingGroups.map((g) => ({
@@ -201,7 +214,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
                 c.issuer.toLowerCase().includes(q)
             );
       if (!cert) {
-        pushLines([
+        push([
           { kind: 'out', text: `No certificate matched "${arg.slice(5).trim()}". Try "certs" first.` },
         ]);
         return;
@@ -209,7 +222,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
       const actions: CliActionChip[] = cert.verifyUrl
         ? [{ label: 'Verify Online ↗', kind: 'external', url: cert.verifyUrl }]
         : [];
-      pushLines([
+      push([
         { kind: 'accent', text: `=== CERTIFICATE :: ${cert.title.toUpperCase()} ===` },
         { kind: 'out', text: `Issuer  : ${cert.issuer}` },
         { kind: 'out', text: `Date    : ${cert.date}` },
@@ -226,7 +239,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
         (m) => m.id.toLowerCase().includes(q) || m.title.toLowerCase().includes(q)
       );
       if (manhwa) {
-        pushLines([
+        push([
           { kind: 'accent', text: `=== ${manhwa.type.toUpperCase()} :: ${manhwa.title.toUpperCase()} ===` },
           {
             kind: 'out',
@@ -241,7 +254,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
         (g) => g.id.toLowerCase().includes(q) || g.title.toLowerCase().includes(q)
       );
       if (game) {
-        pushLines([
+        push([
           { kind: 'accent', text: `=== GAME :: ${game.title.toUpperCase()} ===` },
           { kind: 'out', text: `Genre  : ${game.genre}` },
           { kind: 'out', text: `Vibe   : ${game.vibe}` },
@@ -250,7 +263,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
         ]);
         return;
       }
-      pushLines([
+      push([
         {
           kind: 'out',
           text: `No hobby matched "${arg.slice(6).trim()}". Try "hobbies manhwa" or "hobbies games".`,
@@ -262,11 +275,11 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
     // 4. Default: view project by slug, title, or 1-based number
     const proj = findProject(arg);
     if (proj) {
-      renderProjectDossier(proj);
+      renderProjectDossier(proj, push);
       return;
     }
 
-    pushLines([
+    push([
       {
         kind: 'out',
         text: `Nothing matched "${arg}". Try "projects" then "view ${EXAMPLE_PROJECT}" or "view 1", "view skill ${EXAMPLE_SKILL}", "view cert ${EXAMPLE_CERT}", or "view hobby ${EXAMPLE_MANHWA}".`,
@@ -280,15 +293,28 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
 
     setHistory((prev) => (prev[prev.length - 1] === trimmed ? prev : [...prev, trimmed]));
     setHistoryCursor(-1);
-    pushLines([{ kind: 'cmd', text: `yato@pixelworld:~$ ${trimmed}` }]);
 
     const [head, ...rest] = trimmed.split(/\s+/);
     const cmd = head.toLowerCase();
     const argStr = rest.join(' ');
 
+    // `clear` resets to a freshly typed welcome and echoes nothing (as before).
+    if (cmd === 'clear') {
+      clearTypewriter();
+      return;
+    }
+
+    // One typed group per command: the echo types character-by-character, the
+    // output lines cascade in behind it. Collect everything first so the
+    // typewriter fast-forwards only the PREVIOUS command's pending output.
+    const out: TypewriterEntry[] = [];
+    const push = (entries: TypewriterEntry[]) => {
+      out.push(...entries);
+    };
+
     switch (cmd) {
       case 'help':
-        pushLines([
+        push([
           { kind: 'accent', text: 'AVAILABLE COMMANDS & ALIASES:' },
           { kind: 'out', text: '  about                  - Developer bio, education & PhilHealth internship' },
           { kind: 'out', text: '  projects               - Numbered + slugged list of all Active & Archived projects' },
@@ -310,7 +336,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
         break;
 
       case 'about':
-        pushLines([
+        push([
           { kind: 'accent', text: `${PROFILE.fullName} — ${PROFILE.role}` },
           { kind: 'out', text: `Location : ${PROFILE.location}` },
           {
@@ -336,7 +362,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
 
       case 'projects': {
         const { cabinetCount, emptySlots } = getCabinetLayout(PROJECTS.length);
-        pushLines([
+        push([
           {
             kind: 'accent',
             text: `PROJECTS (${PROJECTS.length} total across ${cabinetCount} cabinets · ${emptySlots} empty slots):`,
@@ -357,7 +383,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
       case 'inspect':
       case 'cat':
       case 'show':
-        handleViewCommand(argStr);
+        handleViewCommand(argStr, push);
         break;
 
       case 'skills': {
@@ -366,14 +392,14 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
           ? PROFILE.skills.filter((g) => g.category.toLowerCase().includes(filter))
           : PROFILE.skills;
         if (groups.length === 0) {
-          pushLines([
+          push([
             {
               kind: 'out',
               text: `No skill category matched "${argStr}". Available: ${PROFILE.skills.map((g) => g.category).join(', ')}`,
             },
           ]);
         } else {
-          pushLines([
+          push([
             { kind: 'accent', text: filter ? `TECHNICAL SKILLS (${filter.toUpperCase()}):` : 'TECHNICAL SKILLS:' },
             ...groups.map((s) => ({
               kind: 'out' as const,
@@ -389,7 +415,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
       }
 
       case 'certs':
-        pushLines([
+        push([
           { kind: 'accent', text: `CERTIFICATIONS (${CERTIFICATIONS.length}):` },
           ...CERTIFICATIONS.map((c, idx) => ({
             kind: 'out' as const,
@@ -405,7 +431,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
       case 'hobbies': {
         const sub = argStr.trim().toLowerCase();
         if (sub === 'games') {
-          pushLines([
+          push([
             { kind: 'accent', text: `GAMES PLAYED (${GAMES_PLAYED.length}):` },
             ...GAMES_PLAYED.map((g, i) => ({
               kind: 'out' as const,
@@ -417,7 +443,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
             },
           ]);
         } else if (sub === 'manhwa' || sub === 'manga') {
-          pushLines([
+          push([
             { kind: 'accent', text: `MANHWA & MANGA (${MANHWA_COLLECTION.length}):` },
             ...MANHWA_COLLECTION.map((m, i) => ({
               kind: 'out' as const,
@@ -431,7 +457,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
         } else {
           const manhwaPreview = MANHWA_COLLECTION.slice(0, MANHWA_PREVIEW_COUNT).map((m) => m.title);
           const manhwaRest = MANHWA_COLLECTION.length - manhwaPreview.length;
-          pushLines([
+          push([
             { kind: 'accent', text: 'HOBBY BOOKSHELF SUMMARY:' },
             {
               kind: 'out',
@@ -453,7 +479,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
       }
 
       case 'minchu':
-        pushLines([
+        push([
           { kind: 'accent', text: '  /\\_/\\   MINCHU STATUS: COZY & ALERT' },
           { kind: 'out', text: ' ( o.o )  Coat: Silver-grey ticked tabby • Black collar w/ silver tag' },
           { kind: 'out', text: '  > ^ <   Favorite spot: Cool ceramic floor tiles & sliding-door hideout' },
@@ -462,20 +488,18 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
 
       case 'open':
         requestExternalNavigation(PROFILE.terminalUrl, 'External Portfolio Terminal');
-        pushLines([
+        push([
           { kind: 'muted', text: `Opened confirmation dialog for ${EXAMPLE_TERMINAL_URL}.` },
         ]);
         break;
 
-      case 'clear':
-        setLines(WELCOME_LINES);
-        break;
-
       default:
-        pushLines([
+        push([
           { kind: 'out', text: `Command not found: "${cmd}". Type "help" for available commands.` },
         ]);
     }
+
+    enqueue([{ kind: 'cmd', text: `yato@pixelworld:~$ ${trimmed}` }, ...out]);
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -552,12 +576,23 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
   };
 
   return (
-    <div className="crt-cli">
-      <div className="crt-cli__output" ref={outputRef}>
+    <div className="crt-cli" ref={rootRef}>
+      <div
+        className="crt-cli__output"
+        ref={outputRef}
+        tabIndex={-1}
+        onPointerDown={skip}
+        onKeyDown={skip}
+      >
         {lines.map((line) => (
           <div key={line.id} className={`crt-cli__line crt-cli__line--${line.kind}`}>
-            <div>{line.text}</div>
-            {line.actions && (
+            <div>
+              {line.text.slice(0, line.revealed)}
+              {line.id === cursorLineId && (
+                <span className="crt-cursor" data-pc="cursor" aria-hidden="true" />
+              )}
+            </div>
+            {line.revealed === line.text.length && line.actions && (
               <div className="crt-inline-actions">
                 {line.actions.map((act) => (
                   <button

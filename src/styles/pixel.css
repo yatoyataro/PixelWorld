@@ -686,6 +686,35 @@ dialog.pixel-dialog::backdrop {
   color: #82a4c7;
 }
 
+/* Typewriter block cursor: rendered only while a line is mid-reveal, parked at
+   the end of the newest incomplete text. Blink via steps(1) — a hard on/off
+   toggle, no fade, at ~1s per cycle. */
+.crt-cursor {
+  display: inline-block;
+  width: 0.55em;
+  height: 0.95em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--pixel-mint);
+  animation: crt-cursor-blink 1s steps(1) infinite;
+}
+
+@keyframes crt-cursor-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crt-cursor {
+    animation: none;
+  }
+}
+
 .crt-inline-actions {
   display: flex;
   flex-wrap: wrap;
