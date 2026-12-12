@@ -2035,3 +2035,73 @@ dialog.pixel-dialog::backdrop {
     animation: none;
   }
 }
+
+/* --- CV request form (AboutModal) --- */
+.cv-request__blurb {
+  margin: 0 0 10px;
+  font-size: 0.62rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.cv-request__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cv-request__label {
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  color: var(--pixel-gold);
+}
+
+.cv-request__input {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 1.2rem;
+  color: #ffffff;
+  background: #060b12;
+  border: 2px solid #2b4e6e;
+  padding: 4px 8px;
+}
+
+.cv-request__input:focus {
+  outline: none;
+  border-color: var(--jrpg-border);
+}
+
+.cv-request__input:disabled {
+  opacity: 0.55;
+}
+
+/* Honeypot — present in the DOM for bots, invisible to humans */
+.cv-request__honeypot {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cv-request__note {
+  margin: 8px 0 0;
+  font-size: 0.6rem;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.cv-request__note--success {
+  color: var(--pixel-mint);
+}
+
+.cv-request__note--ratelimited {
+  color: var(--pixel-gold);
+}
+
+.cv-request__note--error {
+  color: var(--pixel-coral);
+}

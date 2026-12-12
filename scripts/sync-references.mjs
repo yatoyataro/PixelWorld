@@ -19,8 +19,8 @@ function copyIfExists(src, dest) {
   console.log(`[sync-references] Copied -> ${path.relative(root, dest)}`);
 }
 
-// 1. Portrait. The CV is NOT synced to public/ in plain form — it ships
-// password-locked via `npm run assets:cv` (scripts/protect-cv.mjs).
+// 1. Portrait. The CV is NOT synced to public/ in any form — it is emailed on
+// request by the cv-mailer Cloudflare Worker (see workers/cv-mailer/).
 copyIfExists(
   path.join(refs, 'character-me-myself-reference', 'portrait-profile-photo.jpg'),
   path.join(pub, 'portrait-profile-photo.jpg')

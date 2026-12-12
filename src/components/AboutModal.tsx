@@ -1,3 +1,4 @@
+import { useRef, useState, type FormEvent } from 'react';
 import { PixelDialog } from './PixelDialog';
 import { useExternalLink } from './ExternalLinkProvider';
 import { PROFILE } from '../data/profile';
@@ -7,8 +8,65 @@ interface AboutModalProps {
   onClose: () => void;
 }
 
+type CvStatus = 'idle' | 'sending' | 'success' | 'ratelimited' | 'error';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Public base URL of the cv-mailer Cloudflare Worker (see workers/cv-mailer/).
+const CV_API_URL = import.meta.env.VITE_CV_API_URL;
+
 export function AboutModal({ open, onClose }: AboutModalProps) {
   const { requestExternalNavigation } = useExternalLink();
+  const [email, setEmail] = useState('');
+  const [status, setStatus] = useState<CvStatus>('idle');
+  const [statusMsg, setStatusMsg] = useState('');
+  // Honeypot: real visitors never see or fill this field; bots do.
+  const websiteRef = useRef<HTMLInputElement>(null);
+
+  const configured = Boolean(CV_API_URL);
+  const sending = status === 'sending';
+
+  const resetStatus = () => {
+    if (status !== 'idle') {
+      setStatus('idle');
+      setStatusMsg('');
+    }
+  };
+
+  const handleCvSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (sending || !configured || !CV_API_URL) return;
+    const clean = email.trim().toLowerCase();
+    if (!EMAIL_RE.test(clean)) {
+      setStatus('error');
+      setStatusMsg('ENTER A VALID EMAIL ADDRESS.');
+      return;
+    }
+    setStatus('sending');
+    setStatusMsg('SENDING…');
+    try {
+      const res = await fetch(CV_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: clean, website: websiteRef.current?.value ?? '' }),
+      });
+      if (res.status === 429) {
+        setStatus('ratelimited');
+        setStatusMsg('TOO MANY REQUESTS — TRY AGAIN IN ABOUT AN HOUR.');
+        return;
+      }
+      if (!res.ok) {
+        setStatus('error');
+        setStatusMsg('SOMETHING WENT WRONG — PLEASE TRY AGAIN.');
+        return;
+      }
+      setStatus('success');
+      setStatusMsg('CV SENT! CHECK YOUR INBOX (AND SPAM FOLDER).');
+      setEmail('');
+    } catch {
+      setStatus('error');
+      setStatusMsg('SOMETHING WENT WRONG — PLEASE TRY AGAIN.');
+    }
+  };
 
   return (
     <PixelDialog
@@ -17,21 +75,6 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
       title="DEVELOPER ID CARD // ABOUT ME"
       subtitle={PROFILE.role}
       wide
-      headerExtra={
-        /* Deliberate gate exception (audit M5): the CV is a same-origin bundled
-         * asset downloaded via the `download` attribute — no navigation or
-         * external handoff occurs, so "leaving PixelWorld" doesn't apply.
-         * The PDF is AES-256 password-locked; the key travels by direct
-         * message, so the public file is unreadable to scrapers. */
-        <a
-          href={PROFILE.cvUrl}
-          download={PROFILE.cvUrl.split('/').pop()}
-          className="pixel-btn pixel-btn--accent"
-          title="Password-protected PDF — message me on LinkedIn for the key"
-        >
-          CV (PDF) 🔒 ↓
-        </a>
-      }
     >
       <div className="id-card">
         <div className="id-card__hero">
@@ -124,6 +167,62 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
               </div>
             ))}
           </div>
+        </section>
+
+        <section className="id-panel cv-request">
+          <h3 className="id-panel__title">REQUEST CV // EMAIL DELIVERY</h3>
+          <p className="cv-request__blurb">
+            The CV isn&apos;t downloadable. Enter your email and it arrives as an attachment
+            (Dwight_CV.pdf) — nothing is stored on this site.
+          </p>
+          {configured ? (
+            <form className="cv-request__form" onSubmit={handleCvSubmit}>
+              <label className="cv-request__label" htmlFor="cv-email">
+                EMAIL
+              </label>
+              <input
+                id="cv-email"
+                type="email"
+                className="cv-request__input"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  resetStatus();
+                }}
+                disabled={sending}
+                maxLength={254}
+                autoComplete="email"
+              />
+              <button
+                type="submit"
+                className="pixel-btn pixel-btn--accent"
+                disabled={sending || email.trim() === ''}
+              >
+                {sending ? 'SENDING…' : 'SEND CV ⏎'}
+              </button>
+              {/* Honeypot — hidden from humans, autofilled by bots. The Worker
+                  silently accepts but never sends when this is non-empty. */}
+              <input
+                ref={websiteRef}
+                type="text"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                className="cv-request__honeypot"
+              />
+            </form>
+          ) : (
+            <p className="cv-request__note cv-request__note--idle">
+              CV DELIVERY ISN&apos;T CONFIGURED — REACH OUT VIA LINKEDIN OR GITHUB ABOVE.
+            </p>
+          )}
+          {statusMsg && (
+            <p role="status" className={`cv-request__note cv-request__note--${status}`}>
+              {statusMsg}
+            </p>
+          )}
         </section>
       </div>
     </PixelDialog>

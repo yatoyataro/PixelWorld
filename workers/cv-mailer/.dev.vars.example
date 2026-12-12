@@ -1,0 +1,6 @@
+# Copy this file to .dev.vars (gitignored) and paste your real key.
+# NEVER commit .dev.vars — it is for `wrangler dev` local testing only.
+RESEND_API_KEY=re_xxxxxxxxx
+
+# Optional: where to send a notification for each CV request. Leave blank to skip.
+NOTIFICATION_EMAIL=

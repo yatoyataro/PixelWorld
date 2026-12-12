@@ -25,12 +25,12 @@ export const PROFILE = {
   role: 'Software Developer | Backend-Focused',
   // Privacy: province-level only. No phone/email in the client bundle —
   // anything shipped to the browser is scrapeable. Contact routes through
-  // the public profiles below; the CV is password-locked (see scripts/protect-cv.py).
+  // the public profiles below; the CV is emailed on request via the
+  // cv-mailer Cloudflare Worker (see workers/cv-mailer/).
   location: 'Pampanga, PH',
   terminalUrl: 'https://yatoyataro.github.io/portfolio_terminal/',
   githubUrl: 'https://github.com/yatoyataro',
   linkedinUrl: 'https://linkedin.com/in/dwightjairopingul',
-  cvUrl: './assets/cv.pdf',
   portraitUrl: './assets/portrait-profile-photo.jpg',
   pixelPortraitUrl: './assets/sprites/characters/player-portrait.png',
   summary:

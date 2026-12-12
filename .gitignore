@@ -9,7 +9,13 @@ dist/
 # Environment & local secrets
 .env
 .env.*
+!.env.example
 *.local
+
+# Cloudflare Worker local state, worker secrets, and the plain CV (never commit)
+.dev.vars
+.wrangler/
+private/
 
 # OS temp & metadata files
 .DS_Store
@@ -22,6 +28,8 @@ graphify-out/
 
 # Local project tracker & notes (never commit — includes AI tool config)
 .notes/
+/CLAUDE.md
+/.claude/
 
 # Local browser-repro scratch (Playwright scripts for interaction debugging)
 tmp-repro/

@@ -43,8 +43,9 @@ assert.equal(
   `Found unguarded target="_blank" links bypassing ExternalLinkConfirmModal: ${unguardedExternalAnchors.join(', ')}`
 );
 // Minimum referenced-asset threshold — update when assets are added/removed.
-  // Current committed count: 76 (33 PNG, 34 JPEG, 7 WebP, 1 JSON).
-  assert.ok(assetPaths.size >= 76, `Expected >= 76 referenced assets, found ${assetPaths.size}`);
+  // Current committed count: 75 (33 PNG, 34 JPEG, 7 WebP, 1 JSON). The CV is
+  // no longer a bundled asset — it is emailed via the cv-mailer Worker.
+  assert.ok(assetPaths.size >= 75, `Expected >= 75 referenced assets, found ${assetPaths.size}`);
 
 let pngCount = 0;
 let jpgCount = 0;

@@ -17,6 +17,11 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Same environment as the Pages deploy so the build can read
+    # VITE_CV_API_URL from the environment's variables (Settings → Environments → github-pages).
+    environment: github-pages
+    env:
+      VITE_CV_API_URL: ${{ vars.VITE_CV_API_URL }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

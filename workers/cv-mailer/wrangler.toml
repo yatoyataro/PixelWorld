@@ -1,0 +1,14 @@
+name = "cv-mailer"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Optional: set your email here (or via `npx wrangler secret put NOTIFICATION_EMAIL`
+# for production / the same key in .dev.vars for local) to receive a short
+# notification for every CV request. Leave empty to skip notifications entirely.
+NOTIFICATION_EMAIL = ""
+
+[[kv_namespaces]]
+binding = "CV_STORAGE"
+# Created 2026-12-12 via `npx wrangler kv namespace create CV_STORAGE`.
+id = "00ff9677270c4340b76a6fdf9ee06f42"
