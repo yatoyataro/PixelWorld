@@ -46,6 +46,7 @@ npm run dev
 | `npm run assets:atlas` | Re-analyze `player-sheet.png` frame boxes + foot anchors into `player-atlas.json`                    |
 | `npm run assets:minchu` | Validate and copy the native Minchu sprite sheet from `references/cairo-extracted/`                 |
 | `npm run assets:covers`  | Fetch manhwa/game covers and project preview images                                                |
+| `npm run assets:favicon` | Regenerate pixel-art `favicon.svg`, `favicon.png`, and `apple-touch-icon.png`                      |
 | `npm run assets:all`  | sync + sprites + covers                                                                               |
 
 ## Asset pipeline

@@ -12,6 +12,7 @@
     "assets:atlas": "node scripts/analyze-player-sheet.mjs",
     "assets:minchu": "node scripts/convert-minchu-cairo.mjs",
     "assets:covers": "node scripts/fetch-covers.mjs",
+    "assets:favicon": "node scripts/generate-favicon.mjs",
     "assets:all": "npm run assets:sync && npm run assets:sprites && npm run assets:covers",
     "verify": "node scripts/verify-assets.mjs",
     "test": "npm run verify",
