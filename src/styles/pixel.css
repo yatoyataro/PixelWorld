@@ -1955,33 +1955,35 @@ dialog.pixel-dialog::backdrop {
   color: #e8695e;
 }
 
-/* Browser titlebar's external-handoff button (44px touch target like the back
-   button; mint hover distinguishes "leaves for the real web" from "goes back") */
-.pc-titlebar__ext {
+/* Browser view: chrome-less — no titlebar, no frame border, so the page gets
+   every pixel of screen height. The one OS-level control is a floating,
+   transparent close button above the frame at the top-right (44px touch
+   target; dark border reads on the white page beneath it). */
+.pc-browser__close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
   width: 44px;
   height: 44px;
   display: grid;
   place-items: center;
   background: transparent;
   border: 2px solid #2b3a4a;
-  color: var(--text-light);
+  color: #2b3a4a;
+  font-family: var(--font-pixel);
+  font-size: 0.8rem;
   cursor: pointer;
 }
 
-.pc-titlebar__ext svg {
-  width: 20px;
-  height: 20px;
-  display: block;
+.pc-browser__close:hover,
+.pc-browser__close:focus-visible {
+  border-color: #e8695e;
+  color: #e8695e;
 }
 
-.pc-titlebar__ext:hover,
-.pc-titlebar__ext:focus-visible {
-  border-color: #57e6b8;
-  color: #57e6b8;
-}
-
-/* Browser app body: the iframe fills everything under the titlebar. No chrome
-   of its own — the view's titlebar is the only OS-level control. */
+/* Browser app body: the iframe fills the whole view; the frame itself has no
+   border of its own. */
 .pc-browser {
   position: relative;
   flex: 1 1 0;
@@ -2101,37 +2103,33 @@ dialog.pixel-dialog::backdrop {
   }
 }
 
-/* CRT power-off: flash → collapse to line → dot → fade. Transform/opacity/filter
-   only, so the whole sequence rides the compositor. */
+/* CRT power-off: collapse to line -> dot -> fade. Transform/opacity only:
+   the old brightness flash re-rasterized the filter every frame in
+   software renderers (sustained ~50ms frames, caught by the P6 audit)
+   and is gone; transform+opacity stay compositor-only everywhere. */
 @keyframes crt-off {
   0% {
     transform: scale(1, 1);
-    filter: brightness(1);
     opacity: 1;
   }
   16% {
     transform: scale(1, 1);
-    filter: brightness(2.2);
     opacity: 1;
   }
   38% {
     transform: scale(1, 0.008);
-    filter: brightness(3);
     opacity: 1;
   }
   62% {
     transform: scale(0.35, 0.008);
-    filter: brightness(2.4);
     opacity: 1;
   }
   82% {
     transform: scale(0.03, 0.006);
-    filter: brightness(1.6);
     opacity: 0.85;
   }
   100% {
     transform: scale(0.002, 0.002);
-    filter: brightness(0.4);
     opacity: 0;
   }
 }

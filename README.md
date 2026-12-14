@@ -2,7 +2,8 @@
 
 An HD-2D developer portfolio you can walk around in. It's my bedroom rebuilt as a
 playable pixel diorama: move around, talk to Minchu the cat, open the filing
-cabinets for project dossiers, browse the bookshelf, or pull up a terminal.
+cabinets for project dossiers, browse the bookshelf, or boot up the YATO-OS
+workstation (typewriter terminal + chrome-less in-world browser).
 
 **Live site:** <https://yatoyataro.github.io/PixelWorld/>
 
@@ -20,7 +21,7 @@ world renderer is hand-rolled on WebGL. Deployed to GitHub Pages from `main`.
 | E / Enter           | Interact            |
 | Space / Enter       | Advance dialogue    |
 | Esc                 | Close modal         |
-| Touch stick + A     | Mobile controls     |
+| Touch stick + E     | Mobile controls     |
 
 ## Getting started
 
@@ -35,11 +36,16 @@ npm run dev
 | --------------------- | ----------------------------------------------------------------------------------------------------- |
 | `npm run dev`         | Vite dev server                                                                                       |
 | `npm run build`       | Type-check + production build                                                                         |
+| `npm run preview`     | Preview the production build locally                                                                  |
 | `npm run verify`      | Asset gate: dimensions, palette stats, external-link guard                                            |
 | `npm test`            | Same gate as `verify`, wired as the test entry point                                                  |
 | `npm run assets:sync` | Copy public-facing art from `references/` into `public/assets/` under URL-safe names                   |
-| `npm run assets:sprites` | Regenerate sprite sheets (player + Minchu sheets are preserved and never overwritten)              |
-| `npm run assets:covers`  | Fetch manhwa cover art                                                                             |
+| `npm run assets:sprites` | Regenerate room/prop, cabinet/UI, and wall-portrait sprites (player + Minchu sheets preserved)     |
+| `npm run assets:ui`   | Regenerate filing-cabinet variants, interact badge, and contact shadow only                           |
+| `npm run assets:portrait` | Re-composite the framed wall portrait from `player-sheet.png`                                     |
+| `npm run assets:atlas` | Re-analyze `player-sheet.png` frame boxes + foot anchors into `player-atlas.json`                    |
+| `npm run assets:minchu` | Validate and copy the native Minchu sprite sheet from `references/cairo-extracted/`                 |
+| `npm run assets:covers`  | Fetch manhwa/game covers and project preview images                                                |
 | `npm run assets:all`  | sync + sprites + covers                                                                               |
 
 ## Asset pipeline
@@ -52,7 +58,11 @@ are on a preserve list so regeneration never clobbers them.
 
 The CV is not part of the site at all. The plain PDF lives in the gitignored
 `private/` folder and in Cloudflare Workers KV; `workers/cv-mailer/` is a
-Cloudflare Worker that emails it to visitors on request.
+Cloudflare Worker that emails it to visitors on request. For local testing,
+copy `.env.example` to `.env` (`VITE_CV_API_URL=http://localhost:8787`), copy
+`workers/cv-mailer/.dev.vars.example` to `workers/cv-mailer/.dev.vars`, seed
+local KV with `npm run upload-cv:local`, and run `npm run dev` inside
+`workers/cv-mailer/`.
 
 ## Privacy by design
 

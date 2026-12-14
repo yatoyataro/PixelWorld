@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLiveClock } from '../hooks/useLiveClock';
-import { useExternalLink } from './ExternalLinkProvider';
-import { PROFILE } from '../data/profile';
 import { BrowserApp } from './BrowserApp';
 
 export type PcView = 'desktop' | 'terminal' | 'browser';
@@ -40,15 +38,6 @@ function GlobeGlyph() {
       <path d="M4 11h16" />
       <path d="M12 3c2.6 2.3 4 5 4 8s-1.4 5.7-4 8c-2.6-2.3-4-5-4-8s1.4-5.7 4-8z" />
       <path d="M9 21h6" />
-    </svg>
-  );
-}
-
-function ExternalGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M9 5h10v10" />
-      <path d="M19 5L7 17" />
     </svg>
   );
 }
@@ -92,7 +81,6 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
   const terminalViewRef = useRef<HTMLDivElement>(null);
   const browserViewRef = useRef<HTMLDivElement>(null);
   const offGuardRef = useRef<number | null>(null);
-  const { requestExternalNavigation } = useExternalLink();
 
   useEffect(() => {
     if (active) setBooted(true);
@@ -199,33 +187,21 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
           </div>
 
           <div className="pc-view pc-view--app" data-pc="browser-view" hidden={view !== 'browser'} ref={browserViewRef}>
-            <div className="pc-titlebar">
-              <button
-                type="button"
-                className="pc-titlebar__close"
-                data-pc="back"
-                onClick={() => {
-                  focusReturnRef.current = 'browser';
-                  setView('desktop');
-                }}
-                aria-label="Back to desktop"
-              >
-                ✕
-              </button>
-              <span className="pc-titlebar__label">BROWSER</span>
-              <button
-                type="button"
-                className="pc-titlebar__ext"
-                data-pc="browser-external"
-                onClick={() => requestExternalNavigation(PROFILE.browserHomeUrl, 'Portfolio Site')}
-                aria-label="Open the portfolio site in a new tab"
-              >
-                <ExternalGlyph />
-              </button>
-            </div>
             <div className="pc-view__body pc-view__body--frame">
               <BrowserApp />
             </div>
+            <button
+              type="button"
+              className="pc-browser__close"
+              data-pc="back"
+              onClick={() => {
+                focusReturnRef.current = 'browser';
+                setView('desktop');
+              }}
+              aria-label="Back to desktop"
+            >
+              ✕
+            </button>
           </div>
 
           <div className="pc-taskbar">
