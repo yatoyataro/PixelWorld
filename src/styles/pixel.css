@@ -2106,14 +2106,32 @@ dialog.pixel-dialog::backdrop {
 
 /* Desktop wallpaper: subtle grid over a CRT glow, pure background (no repaint cost) */
 .pc-view--desktop {
+  background: #0a1019;
+}
+
+.pc-wallpaper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% 52%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Subtle twilight vignette + faint pixel grid so icons & wordmark read cleanly without crushing the art */
+.pc-wallpaper-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   background:
-    linear-gradient(rgba(60, 212, 232, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(60, 212, 232, 0.05) 1px, transparent 1px),
-    radial-gradient(ellipse at 20% 15%, #16222e 0%, #0a1019 70%);
-  background-size:
-    24px 24px,
-    24px 24px,
-    100% 100%;
+    linear-gradient(rgba(60, 212, 232, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(60, 212, 232, 0.03) 1px, transparent 1px),
+    linear-gradient(135deg, rgba(6, 12, 22, 0.34) 0%, rgba(6, 12, 22, 0.08) 46%, rgba(6, 12, 22, 0.24) 100%);
+  background-size: 24px 24px, 24px 24px, 100% 100%;
 }
 
 /* App icons sit side by side in the top-left corner (owner ruling Q3) */
@@ -2121,6 +2139,7 @@ dialog.pixel-dialog::backdrop {
   position: absolute;
   top: 18px;
   left: 18px;
+  z-index: 2;
   display: flex;
   flex-direction: row;
   gap: 10px;
@@ -2134,8 +2153,9 @@ dialog.pixel-dialog::backdrop {
   min-width: 84px;
   min-height: 68px;
   padding: 10px 12px;
-  background: rgba(10, 16, 25, 0.72);
-  border: 2px solid #2b3a4a;
+  background: rgba(8, 15, 26, 0.8);
+  border: 2px solid #35506b;
+  box-shadow: 0 3px 0 rgba(4, 8, 16, 0.72);
   color: var(--text-light);
   font-family: var(--font-pixel);
   font-size: 0.62rem;
@@ -2164,9 +2184,11 @@ dialog.pixel-dialog::backdrop {
   position: absolute;
   right: 18px;
   bottom: 12px;
+  z-index: 2;
   font-family: var(--font-mono);
   font-size: 0.95rem;
-  color: rgba(158, 183, 219, 0.55);
+  color: rgba(214, 232, 255, 0.78);
+  text-shadow: 1px 1px 0 #060c16, -1px -1px 0 rgba(6, 12, 22, 0.65);
   letter-spacing: 0.14em;
   pointer-events: none;
 }

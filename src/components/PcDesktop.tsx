@@ -144,6 +144,14 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
           onAnimationEnd={handleScreenAnimationEnd}
         >
           <div className="pc-view pc-view--desktop" data-pc="desktop" hidden={view !== 'desktop'}>
+            <img
+              className="pc-wallpaper"
+              src="./assets/ui/desktop-wallpaper.png"
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+            />
+            <div className="pc-wallpaper-scrim" aria-hidden="true" />
             <div className="pc-icons">
               <button
                 type="button"

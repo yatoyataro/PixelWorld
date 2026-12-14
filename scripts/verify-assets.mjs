@@ -43,8 +43,8 @@ assert.equal(
   `Found unguarded target="_blank" links bypassing ExternalLinkConfirmModal: ${unguardedExternalAnchors.join(', ')}`
 );
 // Minimum referenced-asset threshold — update when assets are added/removed.
-// Current committed count: 112 (32 PNG, 72 JPEG, 7 WebP, 1 JSON) — includes all 48 game covers.
-assert.ok(assetPaths.size >= 112, `Expected >= 112 referenced assets, found ${assetPaths.size}`);
+// Current committed count: 113 (33 PNG, 72 JPEG, 7 WebP, 1 JSON) — includes desktop wallpaper + 48 game covers.
+assert.ok(assetPaths.size >= 113, `Expected >= 113 referenced assets, found ${assetPaths.size}`);
 
 let pngCount = 0;
 let jpgCount = 0;
@@ -129,7 +129,8 @@ expectDims('sprites/props/pc-tower-sheet.png', 56, 38);
 expectDims('sprites/props/pothos-plant-sheet.png', 48, 28);
 expectDims('sprites/props/speaker-router-sheet.png', 52, 36);
 expectDims('sprites/props/stand-fan-sheet.png', 72, 48);
+expectDims('ui/desktop-wallpaper.png', 320, 180);
 
 console.log(
-  `[verify-assets] PASS: ${assetPaths.size} assets (${pngCount} PNG, ${jpgCount} JPEG, ${webpCount} WebP, ${jsonCount} JSON) · player-sheet ${nativeW}x${nativeH} intact · 12 critical sprite dims verified · 0 unguarded external links.`
+  `[verify-assets] PASS: ${assetPaths.size} assets (${pngCount} PNG, ${jpgCount} JPEG, ${webpCount} WebP, ${jsonCount} JSON) · player-sheet ${nativeW}x${nativeH} intact · 13 critical sprite dims verified · 0 unguarded external links.`
 );
