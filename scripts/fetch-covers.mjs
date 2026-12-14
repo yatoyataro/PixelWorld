@@ -86,15 +86,53 @@ async function fetchMissingManhwa() {
   }
 }
 
-// 2. Steam 600x900 library capsules + official vertical 600x800 boxart for non-Steam titles
+// 2. Steam 600x900 library capsules (with Store API fallback for betas/early-access) + official vertical boxart
 const STEAM_GAMES = [
   { id: 'dota-2', appId: 570 },
-  { id: 'csgo', appId: 730 },
   { id: 'apex-legends', appId: 1172470 },
+  { id: 'terraria', appId: 105600 },
+  { id: 'tmodloader', appId: 1281930 },
+  { id: 'mir4', appId: 1623660 },
+  { id: 'where-winds-meet', appId: 3564740 },
+  { id: 'delta-force', appId: 2507950 },
+  { id: 'project-zomboid', appId: 108600 },
+  { id: 'path-of-exile', appId: 238960 },
+  { id: 'ark-survival-evolved', appId: 346110 },
+  { id: 'holocure', appId: 2420510 },
+  { id: 'csgo', appId: 730 },
+  { id: 'battlefield-v', appId: 1238810 },
+  { id: 'asphalt-legends', appId: 1815780 },
+  { id: 'marvel-rivals', appId: 2767030 },
+  { id: 'geometry-dash', appId: 322170 },
+  { id: 'lets-build-a-zoo', appId: 1547890 },
+  { id: 'tribes-of-midgard', appId: 858820 },
+  { id: 'brawlhalla', appId: 291550 },
+  { id: 'outlast-2', appId: 414700 },
+  { id: 'the-survivalists', appId: 897450 },
+  { id: 'man-of-medan', appId: 939850 },
+  { id: 'little-hope', appId: 1194630 },
+  { id: 'house-of-ashes', appId: 1281590 },
+  { id: 'the-devil-in-me', appId: 1567020 },
   { id: 'valheim', appId: 892970 },
   { id: 'we-were-here', appId: 865360 },
-  { id: 'terraria', appId: 105600 },
   { id: 'gta-v', appId: 271590 },
+  { id: 'palia', appId: 2707930 },
+  { id: 'dark-hours-prologue', appId: 3064370 },
+  { id: 'stick-fight', appId: 674940 },
+  { id: 'goose-goose-duck', appId: 1568590 },
+  { id: 'pankapu', appId: 418670 },
+  { id: 'transformice', appId: 335240 },
+  { id: 'left-4-dead-2', appId: 550 },
+  { id: 'battlefield-6-open-beta', appId: 3081410 },
+  { id: 'content-warning', appId: 2881650 },
+  { id: 'prop-and-seek', appId: 1131720 },
+  { id: 'snowbreak', appId: 2668080 },
+  { id: 'terminull-brigade', appId: 3104410 },
+  { id: 'war-thunder', appId: 236390 },
+  { id: 'skate', appId: 3354750 },
+  { id: 'one-armed-cook', appId: 1977530 },
+  { id: 'sky-children-of-the-light', appId: 2325290 },
+  { id: 'space-crew', appId: 1176710 },
 ];
 
 const OFFICIAL_NON_STEAM_GAMES = [
@@ -103,16 +141,36 @@ const OFFICIAL_NON_STEAM_GAMES = [
   { id: 'minecraft', url: 'https://static-cdn.jtvnw.net/ttv-boxart/27471-600x800.jpg' },
 ];
 
+async function downloadSteamCover(appId, dest) {
+  const candidates = [
+    `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appId}/library_600x900_2x.jpg`,
+    `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appId}/library_600x900.jpg`,
+    `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`,
+  ];
+  for (const url of candidates) {
+    try {
+      return await downloadFile(url, dest);
+    } catch {
+      // try next candidate
+    }
+  }
+  const metaRes = await fetch(`https://store.steampowered.com/api/appdetails?appids=${appId}&l=english`, { headers: UA });
+  if (metaRes.ok) {
+    const json = await metaRes.json();
+    const header = json?.[String(appId)]?.data?.header_image;
+    if (header) return downloadFile(header, dest);
+  }
+  throw new Error(`No cover found for Steam appId ${appId}`);
+}
+
 async function fetchGames() {
   console.log('\n=== Fetching Game Covers ===');
-  // Clean up any stale .png left over from previous run
   const staleValorant = path.join(root, 'public', 'assets', 'hobbies', 'games', 'valorant.png');
   if (fs.existsSync(staleValorant)) fs.unlinkSync(staleValorant);
 
   for (const g of STEAM_GAMES) {
     const dest = path.join(root, 'public', 'assets', 'hobbies', 'games', `${g.id}.jpg`);
-    const url = `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${g.appId}/library_600x900.jpg`;
-    const bytes = await downloadFile(url, dest);
+    const bytes = await downloadSteamCover(g.appId, dest);
     console.log(`[OK] hobbies/games/${g.id}.jpg (${bytes}B)`);
   }
 

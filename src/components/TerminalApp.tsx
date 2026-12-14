@@ -263,9 +263,27 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
               (g) => g.id.toLowerCase().includes(q) || g.title.toLowerCase().includes(q)
             );
       if (game) {
+        const achText = game.achievements
+          ? `${game.achievements.unlocked}/${game.achievements.total} (${Math.round(
+              (game.achievements.unlocked / Math.max(1, game.achievements.total)) * 100
+            )}%)`
+          : null;
         push([
           { kind: 'accent', text: `=== GAME :: ${game.title.toUpperCase()} ===` },
-          { kind: 'out', text: `Genre  : ${game.genre}` },
+          { kind: 'out', text: `Genre  : ${game.genre}${game.platform ? ` [${game.platform}]` : ''}` },
+          ...(game.hoursPlayed
+            ? [
+                {
+                  kind: 'out' as const,
+                  text: `Played : ${game.hoursPlayed}${game.lastPlayed ? ` · Last played ${game.lastPlayed}` : ''}`,
+                },
+              ]
+            : []),
+          ...(achText
+            ? [{ kind: 'out' as const, text: `Achiev : ${achText}${game.status ? ` · ${game.status}` : ''}` }]
+            : game.status
+              ? [{ kind: 'out' as const, text: `Status : ${game.status}` }]
+              : []),
           { kind: 'out', text: `Vibe   : ${game.vibe}` },
           { kind: 'out', text: `Tags   : ${game.tags.join(', ')}` },
           { kind: 'out', text: `Notes  : ${game.note}` },
@@ -444,7 +462,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
             { kind: 'accent', text: `GAMES PLAYED (${GAMES_PLAYED.length}):` },
             ...GAMES_PLAYED.map((g, i) => ({
               kind: 'out' as const,
-              text: `  ${String(i + 1).padStart(2, ' ')}. ${g.title} (${g.genre})`,
+              text: `  ${String(i + 1).padStart(2, ' ')}. ${g.title} (${g.genre}${g.hoursPlayed ? ` · ${g.hoursPlayed}` : ''})`,
             })),
             {
               kind: 'muted',

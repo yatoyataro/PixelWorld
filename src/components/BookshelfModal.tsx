@@ -302,7 +302,9 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
                         style={{ borderColor: item.accentColor }}
                         aria-hidden="true"
                       >
-                        {isManhwa ? volNum : 'PC'}
+                        {isManhwa
+                          ? volNum
+                          : ((item as (typeof GAMES_PLAYED)[number]).shelfBadge ?? 'PC')}
                       </span>
                     </button>
                   );
@@ -417,9 +419,52 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
               <div className="shelf-card__info">
                 <div className="shelf-card__meta-row">
                   <span className="pixel-badge pixel-badge--cyan">{selectedGame.genre}</span>
+                  {selectedGame.platform && (
+                    <span className="pixel-badge">{selectedGame.platform}</span>
+                  )}
+                  {selectedGame.hoursPlayed && (
+                    <span className="pixel-badge pixel-badge--gold">
+                      ⏱ {selectedGame.hoursPlayed}
+                    </span>
+                  )}
+                  {selectedGame.status && (
+                    <span className="pixel-badge pixel-badge--gold">
+                      ★ {selectedGame.status}
+                    </span>
+                  )}
                 </div>
                 <h2 className="shelf-card__title">{selectedGame.title}</h2>
                 <p className="shelf-card__vibe">{selectedGame.vibe}</p>
+                {(selectedGame.achievements || selectedGame.lastPlayed) && (
+                  <div className="shelf-card__steam-stats">
+                    {selectedGame.achievements && (() => {
+                      const { unlocked, total } = selectedGame.achievements;
+                      const pct = total > 0 ? Math.round((unlocked / total) * 100) : 0;
+                      const perfect = total > 0 && unlocked >= total;
+                      return (
+                        <div className="steam-ach">
+                          <div className="steam-ach__head">
+                            <span>
+                              🏆 Achievements: <strong>{unlocked} / {total}</strong> ({pct}%)
+                            </span>
+                            {perfect && <span className="steam-ach__perfect">★ PERFECT</span>}
+                          </div>
+                          <div className="steam-ach__track" aria-hidden="true">
+                            <div
+                              className={`steam-ach__fill ${perfect ? 'steam-ach__fill--perfect' : ''}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    {selectedGame.lastPlayed && (
+                      <div className="steam-last-played">
+                        Last played on Steam: <span>{selectedGame.lastPlayed}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <p className="shelf-card__note">{selectedGame.note}</p>
                 <div className="tag-grid">
                   {selectedGame.tags.map((t) => (

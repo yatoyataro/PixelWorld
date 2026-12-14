@@ -1246,8 +1246,8 @@ dialog.pixel-dialog::backdrop {
     inset 0 8px 14px rgba(0, 0, 0, 0.55),
     inset 6px 0 0 #4d2c1c,
     inset -6px 0 0 #4d2c1c;
-  padding: 22px 14px 0;
-  max-height: 368px;
+  padding: 20px 14px 0;
+  max-height: 322px;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: none;
@@ -1573,7 +1573,7 @@ dialog.pixel-dialog::backdrop {
 .shelf-card__info {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -1598,6 +1598,67 @@ dialog.pixel-dialog::backdrop {
   margin: 0;
   color: var(--jrpg-border);
   font-size: 0.72rem;
+}
+
+.shelf-card__steam-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 9px;
+  background: #061b40;
+  border: 1px solid #265999;
+}
+
+.steam-ach {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.steam-ach__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 1.12rem;
+  color: #d8ebff;
+}
+
+.steam-ach__head strong {
+  color: #ffffff;
+}
+
+.steam-ach__perfect {
+  font-family: var(--font-pixel);
+  font-size: 0.56rem;
+  color: var(--pixel-gold);
+}
+
+.steam-ach__track {
+  height: 8px;
+  background: #041029;
+  border: 1px solid #2a5f9e;
+  overflow: hidden;
+}
+
+.steam-ach__fill {
+  height: 100%;
+  background: linear-gradient(90deg, #27b4d4 0%, #6cf2ff 100%);
+}
+
+.steam-ach__fill--perfect {
+  background: linear-gradient(90deg, #e09c1f 0%, #ffe675 100%);
+}
+
+.steam-last-played {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  color: var(--text-muted);
+}
+
+.steam-last-played span {
+  color: #e6f3ff;
 }
 
 .shelf-card__note {
