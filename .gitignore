@@ -30,6 +30,8 @@ graphify-out/
 .notes/
 /CLAUDE.md
 /.claude/
+.superpowers/
+.v2c/
 
 # Local browser-repro scratch (Playwright scripts for interaction debugging)
 tmp-repro/

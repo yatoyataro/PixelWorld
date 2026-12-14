@@ -232,12 +232,17 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
       return;
     }
 
-    // 3. view hobby <name>
+    // 3. view hobby <name|id>
     if (lower.startsWith('hobby ')) {
       const q = arg.slice(6).trim().toLowerCase();
-      const manhwa = MANHWA_COLLECTION.find(
-        (m) => m.id.toLowerCase().includes(q) || m.title.toLowerCase().includes(q)
-      );
+      const num = Number(q);
+      const isNum = Number.isInteger(num) && num >= 1;
+      const manhwa =
+        isNum && num <= MANHWA_COLLECTION.length
+          ? MANHWA_COLLECTION[num - 1]
+          : MANHWA_COLLECTION.find(
+              (m) => m.id.toLowerCase().includes(q) || m.title.toLowerCase().includes(q)
+            );
       if (manhwa) {
         push([
           { kind: 'accent', text: `=== ${manhwa.type.toUpperCase()} :: ${manhwa.title.toUpperCase()} ===` },
@@ -250,9 +255,13 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
         ]);
         return;
       }
-      const game = GAMES_PLAYED.find(
-        (g) => g.id.toLowerCase().includes(q) || g.title.toLowerCase().includes(q)
-      );
+      const gameIdx = isNum ? num - MANHWA_COLLECTION.length - 1 : -1;
+      const game =
+        gameIdx >= 0 && gameIdx < GAMES_PLAYED.length
+          ? GAMES_PLAYED[gameIdx]
+          : GAMES_PLAYED.find(
+              (g) => g.id.toLowerCase().includes(q) || g.title.toLowerCase().includes(q)
+            );
       if (game) {
         push([
           { kind: 'accent', text: `=== GAME :: ${game.title.toUpperCase()} ===` },
@@ -347,7 +356,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
             kind: 'out',
             text: `Intern   : ${PROFILE.experience[0].role} @ ${PROFILE.experience[0].organization} (${PROFILE.experience[0].period})`,
           },
-          { kind: 'out', text: 'CV       : password-protected PDF — request the key via LinkedIn' },
+          { kind: 'out', text: 'CV       : Request via email in the About modal (delivered as PDF attachment)' },
           {
             kind: 'muted',
             text: 'Profiles:',
@@ -407,7 +416,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
             })),
             {
               kind: 'muted',
-              text: 'Tip: Run "view skill <tech>" (e.g. "view skill typescript") to see which projects use it.',
+              text: `Tip: Run "view skill <tech>" (e.g. "view skill ${EXAMPLE_SKILL}") to see which projects use it.`,
             },
           ]);
         }
@@ -423,7 +432,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
           })),
           {
             kind: 'muted',
-            text: 'Tip: Run "view cert 1" or "view cert python" for credential details & verify links.',
+            text: `Tip: Run "view cert 1" or "view cert ${EXAMPLE_CERT}" for credential details & verify links.`,
           },
         ]);
         break;
@@ -545,7 +554,9 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
       if (parts.length === 1) {
         const match = BASE_COMMANDS.find((c) => c.startsWith(parts[0].toLowerCase()));
         if (match) {
-          completed = match + (['view', 'inspect', 'cat', 'show'].includes(match) ? ' ' : '');
+          completed =
+            match +
+            (['view', 'inspect', 'cat', 'show', 'skills', 'hobbies'].includes(match) ? ' ' : '');
         }
       } else {
         const cmd = parts[0].toLowerCase();

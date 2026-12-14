@@ -8,11 +8,24 @@ function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
+function validateMagicBytes(buf, dest) {
+  const ext = path.extname(dest).toLowerCase();
+  if (ext === '.jpg' || ext === '.jpeg') {
+    if (buf[0] !== 0xff || buf[1] !== 0xd8) throw new Error(`Invalid JPEG magic bytes for ${dest}`);
+  } else if (ext === '.png') {
+    const pngSig = [137, 80, 78, 71, 13, 10, 26, 10];
+    if (!pngSig.every((b, i) => buf[i] === b)) throw new Error(`Invalid PNG magic bytes for ${dest}`);
+  } else if (ext === '.webp') {
+    if (buf.subarray(0, 4).toString('ascii') !== 'RIFF') throw new Error(`Invalid WebP magic bytes for ${dest}`);
+  }
+}
+
 async function downloadFile(url, dest) {
   const res = await fetch(url, { headers: UA, redirect: 'follow' });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length < 2000) throw new Error(`File too small (${buf.length}B) for ${url}`);
+  validateMagicBytes(buf, dest);
   ensureDir(path.dirname(dest));
   fs.writeFileSync(dest, buf);
   return buf.length;
@@ -53,6 +66,7 @@ async function fetchMissingManhwa() {
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...UA },
       body: JSON.stringify({ query: ANILIST_QUERY, variables: { search: item.search } }),
     });
+    if (!res.ok) throw new Error(`AniList HTTP ${res.status} for "${item.search}"`);
     const json = await res.json();
     const list = json?.data?.Page?.media ?? [];
     const filtered = item.countryHint

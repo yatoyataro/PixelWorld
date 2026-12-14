@@ -202,20 +202,26 @@ export class PlayerController {
 
     loadPlayerAtlas()
       .then((atlas) => {
+        if (this.disposed) return;
         this.atlas = atlas;
         this.mesh.visible = true;
         this.applyCurrentFrame();
       })
       .catch((err) => {
+        if (this.disposed) return;
         console.error('[PlayerController] Failed to load player-atlas.json — retrying once:', err);
-        window.setTimeout(() => {
+        this.retryTimer = window.setTimeout(() => {
+          this.retryTimer = undefined;
+          if (this.disposed) return;
           loadPlayerAtlas()
             .then((atlas) => {
+              if (this.disposed) return;
               this.atlas = atlas;
               this.mesh.visible = true;
               this.applyCurrentFrame();
             })
             .catch((retryErr) => {
+              if (this.disposed) return;
               console.error(
                 '[PlayerController] player-atlas.json unavailable — showing missing-texture fallback.',
                 retryErr
@@ -231,6 +237,8 @@ export class PlayerController {
    * gone, render a magenta checker silhouette (classic missing-texture art).
    */
   private fallbackTexture?: THREE.CanvasTexture;
+  private disposed = false;
+  private retryTimer?: number;
 
   private showMissingTextureFallback() {
     const tex = new THREE.CanvasTexture(createMissingTextureCanvas());
@@ -550,6 +558,11 @@ export class PlayerController {
    * (shadow-ellipse) are intentionally left alive.
    */
   dispose() {
+    this.disposed = true;
+    if (this.retryTimer !== undefined) {
+      window.clearTimeout(this.retryTimer);
+      this.retryTimer = undefined;
+    }
     disposeUnmanagedTexture(this.texture);
     // The missing-texture silhouette swaps in its own canvas texture; release it too.
     this.fallbackTexture?.dispose();

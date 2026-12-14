@@ -3,6 +3,7 @@ import { useLiveClock } from '../hooks/useLiveClock';
 import { BrowserApp } from './BrowserApp';
 
 export type PcView = 'desktop' | 'terminal' | 'browser';
+export const PC_APPS = ['Terminal', 'Browser'] as const;
 
 interface PcDesktopProps {
   /** Whether the host dialog is open. False mounts (the closing remount) stay dark. */

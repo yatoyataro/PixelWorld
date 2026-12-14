@@ -2,7 +2,7 @@ import { PixelDialog } from './PixelDialog';
 import { useExternalLink } from './ExternalLinkProvider';
 import { PROFILE } from '../data/profile';
 import { TerminalApp } from './TerminalApp';
-import { PcDesktop } from './PcDesktop';
+import { PC_APPS, PcDesktop } from './PcDesktop';
 
 interface TerminalModalProps {
   open: boolean;
@@ -22,7 +22,7 @@ export function TerminalModal({
       open={open}
       onClose={onClose}
       title="KOORUI CRT WORKSTATION"
-      subtitle={`YATO-OS desktop • Apps: Terminal, Browser`}
+      subtitle={`YATO-OS desktop • Apps: ${PC_APPS.join(', ')}`}
       wide
       headerExtra={
         <button

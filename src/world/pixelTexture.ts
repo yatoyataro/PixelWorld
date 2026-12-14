@@ -52,8 +52,10 @@ export function loadPixelTexture(
   url: string,
   options?: { repeatX?: number; repeatY?: number; clone?: boolean; smooth?: boolean }
 ): THREE.Texture {
+  const isDefaultLoad =
+    !options?.clone && !options?.repeatX && !options?.repeatY && !options?.smooth;
   const existing = textureCache.get(url);
-  if (existing && !options?.clone && !options?.repeatX && !options?.repeatY) {
+  if (existing && isDefaultLoad) {
     return existing;
   }
 
@@ -89,7 +91,8 @@ export function loadPixelTexture(
   }
   tex.needsUpdate = true;
 
-  if (!existing) {
+  // Only cache clean default loads so cloned/repeated/smooth variants never poison shared callers.
+  if (!existing && isDefaultLoad) {
     textureCache.set(url, tex);
   }
   return tex;

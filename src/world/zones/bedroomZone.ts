@@ -74,9 +74,9 @@ export const BEDROOM_ZONE: ZoneDefinition = {
     minX: leftWallX + 1.35,
     maxX: rightWallX - 1.35,
     // 5 crisp vertical depth steps across the spacious ceramic-tiled floor:
-    // Lanes 0-2 walk behind foreground armchair & lap-table;
+    // Lanes 0-2 walk cleanly behind foreground armchair (back z=0.41) & lap-table (back z=0.51);
     // Lanes 3-4 walk across generous foreground floor well above the bottom dialogue bar.
-    depthLanes: [-0.95, -0.15, 0.55, 1.65, 2.55],
+    depthLanes: [-0.95, -0.15, 0.36, 1.65, 2.55],
   },
   camera: {
     // Zoomed-out comfortable wide RPG framing with full floor coverage to the bottom edge

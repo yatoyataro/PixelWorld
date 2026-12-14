@@ -20,7 +20,6 @@ export interface ExperienceEntry {
 
 export const PROFILE = {
   fullName: 'Dwight Jairo C. Pingul',
-  shortName: 'Dwight',
   handle: 'yatoyataro',
   role: 'Software Developer | Backend-Focused',
   // Privacy: province-level only. No phone/email in the client bundle —
@@ -34,7 +33,6 @@ export const PROFILE = {
   githubUrl: 'https://github.com/yatoyataro',
   linkedinUrl: 'https://linkedin.com/in/dwightjairopingul',
   portraitUrl: './assets/portrait-profile-photo.jpg',
-  pixelPortraitUrl: './assets/sprites/characters/player-portrait.png',
   summary:
     'Computer Science graduate (Magna Cum Laude) focused on backend systems, full-stack web engineering, and Python desktop tooling. Experienced in building RESTful APIs with Express 5, TypeScript, and PostgreSQL, serverless Cloudflare edge backends, and automated test suites using Vitest, Playwright, and pytest.',
   education: [

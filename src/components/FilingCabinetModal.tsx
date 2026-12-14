@@ -44,6 +44,8 @@ export function FilingCabinetModal({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      // Do not intercept arrow keys while a stacked confirm dialog is open on top.
+      if (document.querySelectorAll('dialog[open]').length > 1) return;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         setSelectedIdx((i) => (i + 1) % PROJECTS.length);
@@ -98,6 +100,10 @@ export function FilingCabinetModal({
                       <button
                         key={`empty-${slotIdx}`}
                         type="button"
+                        role="option"
+                        aria-selected={false}
+                        aria-disabled="true"
+                        tabIndex={-1}
                         className="cabinet-drawer cabinet-drawer--empty"
                         aria-label={`Empty drawer slot ${slotIdx + 1}, reserved for future projects`}
                         title="Empty slot — reserved for future projects"
@@ -126,6 +132,7 @@ export function FilingCabinetModal({
                       type="button"
                       role="option"
                       aria-selected={isOpen}
+                      tabIndex={isOpen ? 0 : -1}
                       className={`cabinet-drawer ${isOpen ? 'cabinet-drawer--open' : ''} ${
                         item.lifecycle === 'ARCHIVED' ? 'cabinet-drawer--archived' : ''
                       }`}

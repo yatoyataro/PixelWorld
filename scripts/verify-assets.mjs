@@ -43,9 +43,9 @@ assert.equal(
   `Found unguarded target="_blank" links bypassing ExternalLinkConfirmModal: ${unguardedExternalAnchors.join(', ')}`
 );
 // Minimum referenced-asset threshold — update when assets are added/removed.
-  // Current committed count: 75 (33 PNG, 34 JPEG, 7 WebP, 1 JSON). The CV is
-  // no longer a bundled asset — it is emailed via the cv-mailer Worker.
-  assert.ok(assetPaths.size >= 75, `Expected >= 75 referenced assets, found ${assetPaths.size}`);
+// Current committed count: 74 (32 PNG, 34 JPEG, 7 WebP, 1 JSON). The CV is
+// emailed via workers/cv-mailer and unused player-portrait.png is unreferenced.
+assert.ok(assetPaths.size >= 74, `Expected >= 74 referenced assets, found ${assetPaths.size}`);
 
 let pngCount = 0;
 let jpgCount = 0;
@@ -87,22 +87,30 @@ assert.deepEqual(
   'Unexpected frame counts per row in player-atlas.json'
 );
 
-// 3. Verify dynamic 3-drawer cabinet scaling invariant
-const calcCabinets = (n) => {
-  const cabinetCount = Math.max(1, Math.ceil(n / 3));
-  const totalSlots = cabinetCount * 3;
-  return { cabinetCount, totalSlots, emptySlots: Math.max(0, totalSlots - n) };
-};
-assert.deepEqual(calcCabinets(3), { cabinetCount: 1, totalSlots: 3, emptySlots: 0 });
-assert.deepEqual(calcCabinets(5), { cabinetCount: 2, totalSlots: 6, emptySlots: 1 });
-assert.deepEqual(calcCabinets(6), { cabinetCount: 2, totalSlots: 6, emptySlots: 0 });
-assert.deepEqual(calcCabinets(10), { cabinetCount: 4, totalSlots: 12, emptySlots: 2 });
+// 3. Verify dynamic 3-drawer cabinet scaling invariant directly against src/data/projects.ts
+const projectsSrc = fs.readFileSync(path.join(srcDir, 'data', 'projects.ts'), 'utf8');
+const drawersMatch = projectsSrc.match(/export const DRAWERS_PER_CABINET\s*=\s*(\d+)/);
+assert.ok(drawersMatch, 'Could not find DRAWERS_PER_CABINET in src/data/projects.ts');
+const drawersPerCabinet = Number(drawersMatch[1]);
+assert.equal(drawersPerCabinet, 3, 'DRAWERS_PER_CABINET invariant must stay 3');
+const layoutFnMatch = projectsSrc.match(
+  /export function getCabinetLayout\([^)]*\)[^{]*(\{[\s\S]*?\n\})/
+);
+assert.ok(layoutFnMatch, 'Could not find getCabinetLayout() in src/data/projects.ts');
+const getCabinetLayout = new Function(
+  'DRAWERS_PER_CABINET',
+  'projectCount',
+  layoutFnMatch[1]
+).bind(null, drawersPerCabinet);
+assert.deepEqual(getCabinetLayout(3), { cabinetCount: 1, totalSlots: 3, emptySlots: 0 });
+assert.deepEqual(getCabinetLayout(5), { cabinetCount: 2, totalSlots: 6, emptySlots: 1 });
+assert.deepEqual(getCabinetLayout(6), { cabinetCount: 2, totalSlots: 6, emptySlots: 0 });
+assert.deepEqual(getCabinetLayout(10), { cabinetCount: 4, totalSlots: 12, emptySlots: 2 });
 
-// 4. Critical sprite dimensions. The pipeline has two generators (sprites-room.mjs
-//    for room/props, generate-cabinet-and-ui.mjs + update-wall-portrait.mjs for the
-//    cabinet variants, [E] badge, shadow, and wall portrait) — these assertions pin
-//    the committed art to the sizes the engine and zone data actually require, so
-//    any regenerator drift fails CI instead of silently degrading the room.
+// 4. Critical sprite & animated sheet dimensions. The pipeline has two generators
+//    (sprites-room.mjs for room/props, generate-cabinet-and-ui.mjs +
+//    update-wall-portrait.mjs for cabinet variants, [E] badge, shadow, wall portrait)
+//    — these assertions pin committed art to the sizes the engine & zone data require.
 function expectDims(rel, expectedW, expectedH) {
   const buf = fs.readFileSync(path.join(pub, 'assets', rel));
   const gotW = buf.readUInt32BE(16);
@@ -117,7 +125,12 @@ expectDims('sprites/ui/interact-badge.png', 15, 14);
 expectDims('sprites/ui/shadow-ellipse.png', 24, 8);
 expectDims('sprites/props/wall-portrait-frame.png', 66, 78);
 expectDims('sprites/minchu/minchu-sheet.png', 1536, 1344);
+expectDims('sprites/props/koorui-monitor-sheet.png', 138, 34);
+expectDims('sprites/props/pc-tower-sheet.png', 56, 38);
+expectDims('sprites/props/pothos-plant-sheet.png', 48, 28);
+expectDims('sprites/props/speaker-router-sheet.png', 52, 36);
+expectDims('sprites/props/stand-fan-sheet.png', 72, 48);
 
 console.log(
-  `[verify-assets] PASS: ${assetPaths.size} assets (${pngCount} PNG, ${jpgCount} JPEG, ${webpCount} WebP, ${jsonCount} JSON) · player-sheet ${nativeW}x${nativeH} intact · 7 critical sprite dims verified · 0 unguarded external links.`
+  `[verify-assets] PASS: ${assetPaths.size} assets (${pngCount} PNG, ${jpgCount} JPEG, ${webpCount} WebP, ${jsonCount} JSON) · player-sheet ${nativeW}x${nativeH} intact · 12 critical sprite dims verified · 0 unguarded external links.`
 );

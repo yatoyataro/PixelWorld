@@ -47,6 +47,8 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      // Do not intercept arrow keys while a stacked confirm dialog is open on top.
+      if (document.querySelectorAll('dialog[open]').length > 1) return;
       if (e.key === 'ArrowRight') {
         e.preventDefault();
         setActiveIdx((i) => (i + 1) % itemsLength);
@@ -163,6 +165,7 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
                       onClick={() => setActiveIdx(globalIdx)}
                       onMouseEnter={() => setHoveredTitle(item.title)}
                       onFocus={() => setHoveredTitle(item.title)}
+                      onBlur={() => setHoveredTitle(null)}
                       title={item.title}
                     >
                       <span
@@ -188,6 +191,7 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
               <div className="shelf-card__cover-col">
                 {!failedCovers[`m-${selectedManhwa.id}`] ? (
                   <img
+                    key={selectedManhwa.id}
                     src={selectedManhwa.coverUrl}
                     alt={`${selectedManhwa.title} cover`}
                     className="shelf-card__cover"
@@ -256,6 +260,7 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
               <div className="shelf-card__cover-col">
                 {!failedCovers[`g-${selectedGame.id}`] ? (
                   <img
+                    key={selectedGame.id}
                     src={selectedGame.coverUrl}
                     alt={`${selectedGame.title} cover art`}
                     className="shelf-card__cover"

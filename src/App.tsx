@@ -85,15 +85,21 @@ export function App() {
   const [tempDialogue, setTempDialogue] = useState<TemporaryDialogue | null>(null);
   const [dialogueMinimized, setDialogueMinimized] = useState(false);
 
-  // Globally disable right-click context menu & non-primary aux clicks.
-  // Window capture phase only — one listener path covers every browser,
-  // so no per-element onContextMenu props are needed anywhere in the tree.
+  // Block stray right-click/middle-click on the canvas and game chrome while
+  // preserving native right-click copy/paste inside editable inputs & readable
+  // text panels, and leaving mouse back/forward buttons (3/4) untouched.
   useEffect(() => {
     const blockContext = (e: MouseEvent) => {
+      if (
+        e.target instanceof HTMLElement &&
+        e.target.closest('input, textarea, [contenteditable], .crt-cli__output, .manila-paper')
+      ) {
+        return;
+      }
       e.preventDefault();
     };
     const blockAux = (e: MouseEvent) => {
-      if (e.button !== 0) e.preventDefault();
+      if (e.button === 1 || e.button === 2) e.preventDefault();
     };
     window.addEventListener('contextmenu', blockContext, true);
     window.addEventListener('auxclick', blockAux, true);
@@ -167,17 +173,10 @@ export function App() {
       timerId = window.setTimeout(() => {
         const line = AMBIENT_CHATTER[chatterIdxRef.current % AMBIENT_CHATTER.length];
         chatterIdxRef.current += 1;
-        setTempDialogue((curr) => {
-          if (curr) return curr;
-          if (clearTimerRef.current !== null) {
-            window.clearTimeout(clearTimerRef.current);
-          }
-          clearTimerRef.current = window.setTimeout(() => {
-            clearTimerRef.current = null;
-            setTempDialogue(null);
-          }, DIALOGUE_TTL_MS);
-          return line;
-        });
+        // Skip chatter if another temporary dialogue is already active.
+        if (clearTimerRef.current === null) {
+          showTempDialogue(line.speaker, line.text, line.isCat, line.mood);
+        }
         scheduleNext();
       }, delayMs);
     };
@@ -185,7 +184,7 @@ export function App() {
     return () => {
       if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [activeModal]);
+  }, [activeModal, showTempDialogue]);
 
   const handleCloseModal = useCallback(() => {
     setActiveModal(null);

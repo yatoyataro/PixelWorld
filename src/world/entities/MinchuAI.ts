@@ -165,15 +165,19 @@ export class MinchuAI {
   private lastPlayerZ = 0;
   private lineCursor = 0;
 
-  // Full walkable room span (left wall +1.35 .. right wall -1.35), so she can
-  // reach the stand-fan corner and the far-right open floor.
-  private readonly roamMinX = -8.25;
-  private readonly roamMaxX = 10.0;
-  private readonly roamMinZ = -1.2;
-  private readonly roamMaxZ = 2.35;
+  // Derived from the active zone's walkBounds so Minchu never walks past a shrunk wall.
+  private readonly roamMinX: number;
+  private readonly roamMaxX: number;
+  private readonly roamMinZ: number;
+  private readonly roamMaxZ: number;
   private readonly walkSpeed = 1.45;
 
-  constructor() {
+  constructor(walkBounds?: { minX: number; maxX: number; depthLanes?: number[] }) {
+    this.roamMinX = walkBounds?.minX ?? -8.25;
+    this.roamMaxX = walkBounds?.maxX ?? 10.0;
+    const lanes = walkBounds?.depthLanes;
+    this.roamMinZ = lanes?.length ? Math.min(...lanes) - 0.25 : -1.2;
+    this.roamMaxZ = lanes?.length ? Math.max(...lanes) - 0.2 : 2.35;
     // Cairo sheet: 8 cols x 6 rows of 192x224 native frames (converted and
     // ground-line-verified by scripts/convert-minchu-cairo.mjs). Rows 1 and 2
     // are dedicated hand-drawn left/right walk cycles (not mirrors), so facing

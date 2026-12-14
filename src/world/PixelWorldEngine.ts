@@ -160,18 +160,20 @@ export class PixelWorldEngine {
     );
     this.scene.add(this.player.group);
 
-    this.minchu = new MinchuAI();
+    this.minchu = new MinchuAI(zone.walkBounds);
     this.scene.add(this.minchu.group);
     this.clickableMeshes.push(this.minchu.mesh);
 
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', this.handleBlur);
     this.renderer.domElement.addEventListener('contextmenu', this.handleContextMenu);
     this.renderer.domElement.addEventListener('auxclick', this.handleAuxClick);
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
+    this.renderer.domElement.addEventListener('pointercancel', this.handlePointerCancel);
 
     this.lastTime = performance.now();
     this.loop(this.lastTime);
@@ -219,19 +221,29 @@ export class PixelWorldEngine {
     this.pendingInteractionTarget = id;
 
     if (id === 'minchu') {
-      const dist = Math.hypot(this.player.x - this.minchu.x, this.player.z - this.minchu.z);
-      if (dist <= 2.15) {
-        this.pendingInteractionTarget = null;
-        this.triggerById('minchu');
-      } else {
+      const approachMinchu = (hopsLeft: number) => {
+        const dist = Math.hypot(this.player.x - this.minchu.x, this.player.z - this.minchu.z);
+        if (dist <= 2.15) {
+          this.pendingInteractionTarget = null;
+          this.triggerById('minchu');
+          return;
+        }
         const approachX = this.minchu.x + (this.player.x < this.minchu.x ? -1.05 : 1.05);
         this.player.walkTo(approachX, this.minchu.z, () => {
-          if (this.pendingInteractionTarget === 'minchu') {
+          if (this.pendingInteractionTarget !== 'minchu') return;
+          const liveDist = Math.hypot(this.player.x - this.minchu.x, this.player.z - this.minchu.z);
+          if (liveDist <= 2.35) {
             this.pendingInteractionTarget = null;
             this.triggerById('minchu');
+          } else if (hopsLeft > 0) {
+            // Minchu moved while the player walked over — chase once instead of petting empty floor.
+            approachMinchu(hopsLeft - 1);
+          } else {
+            this.pendingInteractionTarget = null;
           }
         });
-      }
+      };
+      approachMinchu(1);
       return;
     }
 
@@ -397,6 +409,11 @@ export class PixelWorldEngine {
 
       if (def.interactableId) {
         this.clickableMeshes.push(mesh);
+      } else if (def.foregroundFade && backingMesh) {
+        // Solid foreground furniture (armchair, lap-table) blocks click-through to objects
+        // behind it while opaque, and lets clicks pass once faded out.
+        backingMesh.userData = { propId: def.id, occluder: true };
+        this.clickableMeshes.push(backingMesh);
       }
 
       if (def.y === 0 && !def.noGroundShadow) {
@@ -593,6 +610,14 @@ export class PixelWorldEngine {
     this.player.setKey(e.code, true);
 
     if (e.code === 'KeyE' || e.code === 'Enter') {
+      // Never hijack Enter aimed at a focused UI control (e.g., HUD nav button).
+      if (
+        e.code === 'Enter' &&
+        e.target instanceof HTMLElement &&
+        e.target.closest('button, a, select, summary, [role="button"], [contenteditable]')
+      ) {
+        return;
+      }
       if (this.activeInteractableId) {
         e.preventDefault();
         this.pendingInteractionTarget = null;
@@ -603,6 +628,15 @@ export class PixelWorldEngine {
 
   private handleKeyUp = (e: KeyboardEvent) => {
     this.player.setKey(e.code, false);
+  };
+
+  private handleBlur = () => {
+    this.player.clearKeys();
+    this.pointerDownPos = null;
+  };
+
+  private handlePointerCancel = () => {
+    this.pointerDownPos = null;
   };
 
   private updatePointer(e: PointerEvent) {
@@ -619,6 +653,14 @@ export class PixelWorldEngine {
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const propHits = this.raycaster.intersectObjects(this.clickableMeshes, false);
     for (const hit of propHits) {
+      if (hit.object.userData?.occluder) {
+        const mat = (hit.object as THREE.Mesh).material;
+        const opacity = Array.isArray(mat)
+          ? (mat[0] as THREE.MeshStandardMaterial).opacity
+          : (mat as THREE.MeshStandardMaterial).opacity;
+        if (opacity > 0.75) return null;
+        continue;
+      }
       const id = hit.object.userData?.interactableId as string | undefined;
       if (!id) continue;
       // Minchu's Cairo frame has transparent upper headroom (heart/zZz icon space) — clicks pass through.
@@ -823,11 +865,18 @@ export class PixelWorldEngine {
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('blur', this.handleBlur);
     this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
     this.renderer.domElement.removeEventListener('auxclick', this.handleAuxClick);
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
+    this.renderer.domElement.removeEventListener('pointercancel', this.handlePointerCancel);
+
+    const win = window as unknown as Record<string, { engine?: unknown } | undefined>;
+    if (win.__pixelDebug?.engine === this) {
+      delete win.__pixelDebug;
+    }
 
     // Release GPU resources: entities own their meshes/cloned textures; the
     // scene traversal catches everything built here (walls, floor, ceiling,
