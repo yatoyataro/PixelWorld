@@ -1,4 +1,4 @@
-import { useEffect, useState, type WheelEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { PixelDialog } from './PixelDialog';
 import { useExternalLink } from './ExternalLinkProvider';
 import { DRAWERS_PER_CABINET, PROJECTS, getCabinetLayout } from '../data/projects';
@@ -72,24 +72,17 @@ export function FilingCabinetModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, cabinetCount]);
 
-  const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
-    if (Math.abs(e.deltaY) < 12) return;
-    setSelectedIdx((i) =>
-      e.deltaY > 0 ? (i + 1) % PROJECTS.length : (i - 1 + PROJECTS.length) % PROJECTS.length
-    );
-  };
-
   return (
     <PixelDialog
       open={open}
       onClose={onClose}
       title="PROJECT FILING CABINETS"
-      subtitle={`${PROJECTS.length} Projects (${activeCount} Active, ${archivedCount} Archived) • ${cabinetCount} Cabinets (${emptySlots} Empty) • ↑/↓/←/→ or Wheel`}
+      subtitle={`${PROJECTS.length} Projects (${activeCount} Active, ${archivedCount} Archived) • ${cabinetCount} Cabinets (${emptySlots} Empty) • ↑/↓/←/→ or Click`}
       wide
     >
       <div className="cabinet-layout cabinet-layout--multi">
         {/* Top/Left: Dynamic Side-by-Side 3-Drawer Steel Cabinet Bank */}
-        <div className="cabinet-bank-wrap" onWheel={handleWheel}>
+        <div className="cabinet-bank-wrap">
           <div className="cabinet-bank" role="listbox" aria-label="Dynamic project filing cabinets">
             {Array.from({ length: cabinetCount }, (_, cabIdx) => (
               <div key={cabIdx} className="cabinet-unit">

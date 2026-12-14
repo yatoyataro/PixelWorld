@@ -65,6 +65,7 @@ function PcClock() {
  */
 export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
   const [view, setView] = useState<PcView>('desktop');
+  const [browserLaunched, setBrowserLaunched] = useState(false);
   const [scanlines, setScanlines] = useState(true);
   const [poweringDown, setPoweringDown] = useState(false);
   // Screen visibility is prop-derived, not effect-timed, so it can never race
@@ -158,7 +159,10 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
                 className="pc-icon"
                 data-pc-icon="browser"
                 ref={browserIconRef}
-                onClick={() => setView('browser')}
+                onClick={() => {
+                  setBrowserLaunched(true);
+                  setView('browser');
+                }}
               >
                 <GlobeGlyph />
                 <span>Browser</span>
@@ -188,7 +192,7 @@ export function PcDesktop({ active, onClose, renderTerminal }: PcDesktopProps) {
 
           <div className="pc-view pc-view--app" data-pc="browser-view" hidden={view !== 'browser'} ref={browserViewRef}>
             <div className="pc-view__body pc-view__body--frame">
-              <BrowserApp />
+              {browserLaunched && <BrowserApp />}
             </div>
             <button
               type="button"

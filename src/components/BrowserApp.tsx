@@ -27,6 +27,8 @@ export function BrowserApp() {
         data-pc-browser-frame=""
         src={PROFILE.browserHomeUrl}
         title="Portfolio site"
+        sandbox="allow-scripts allow-same-origin allow-forms"
+        referrerPolicy="no-referrer"
         onLoad={() => setLoaded(true)}
       />
     </div>

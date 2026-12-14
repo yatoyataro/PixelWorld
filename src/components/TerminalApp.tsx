@@ -532,45 +532,57 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
       return;
     }
 
-    // Tab Autocomplete for commands, project slugs, skill categories & hobbies
+    // Tab Autocomplete for commands, project slugs, skill categories & hobbies.
+    // Never trap keyboard focus (WCAG 2.1.2): only intercept forward Tab when
+    // there is an actual completion to insert.
     if (e.key === 'Tab') {
-      e.preventDefault();
+      if (e.shiftKey) return;
       const raw = input.trimStart();
       if (!raw) return;
       const parts = raw.split(/\s+/);
+      let completed: string | null = null;
+
       if (parts.length === 1) {
         const match = BASE_COMMANDS.find((c) => c.startsWith(parts[0].toLowerCase()));
-        if (match) setInput(match + (['view', 'inspect', 'cat', 'show'].includes(match) ? ' ' : ''));
-        return;
+        if (match) {
+          completed = match + (['view', 'inspect', 'cat', 'show'].includes(match) ? ' ' : '');
+        }
+      } else {
+        const cmd = parts[0].toLowerCase();
+        const last = parts[parts.length - 1].toLowerCase();
+
+        if (['view', 'inspect', 'cat', 'show'].includes(cmd)) {
+          if (parts.length === 2) {
+            const pool = ['skill', 'cert', 'hobby', ...PROJECTS.map((p) => p.id)];
+            const match = pool.find((item) => item.toLowerCase().startsWith(last));
+            if (match) {
+              completed = `${parts[0]} ${match}${['skill', 'cert', 'hobby'].includes(match) ? ' ' : ''}`;
+            }
+          } else if (parts[1].toLowerCase() === 'skill') {
+            const skills = PROFILE.skills.flatMap((g) => g.items.map((s) => s.split(' ')[0].toLowerCase()));
+            const match = skills.find((s) => s.startsWith(last));
+            if (match) completed = `${parts[0]} skill ${match}`;
+          } else if (parts[1].toLowerCase() === 'cert') {
+            const match = CERTIFICATIONS.find((c) => c.id.toLowerCase().startsWith(last));
+            if (match) completed = `${parts[0]} cert ${match.id}`;
+          } else if (parts[1].toLowerCase() === 'hobby') {
+            const pool = [...MANHWA_COLLECTION.map((m) => m.id), ...GAMES_PLAYED.map((g) => g.id)];
+            const match = pool.find((h) => h.startsWith(last));
+            if (match) completed = `${parts[0]} hobby ${match}`;
+          }
+        } else if (cmd === 'skills') {
+          const match = SKILL_CATEGORY_WORDS.find((c) => c.startsWith(last));
+          if (match) completed = `skills ${match}`;
+        } else if (cmd === 'hobbies') {
+          const cats = ['manhwa', 'games'];
+          const match = cats.find((c) => c.startsWith(last));
+          if (match) completed = `hobbies ${match}`;
+        }
       }
 
-      const cmd = parts[0].toLowerCase();
-      const last = parts[parts.length - 1].toLowerCase();
-
-      if (['view', 'inspect', 'cat', 'show'].includes(cmd)) {
-        if (parts.length === 2) {
-          const pool = ['skill', 'cert', 'hobby', ...PROJECTS.map((p) => p.id)];
-          const match = pool.find((item) => item.toLowerCase().startsWith(last));
-          if (match) setInput(`${parts[0]} ${match}${['skill', 'cert', 'hobby'].includes(match) ? ' ' : ''}`);
-        } else if (parts[1].toLowerCase() === 'skill') {
-          const skills = PROFILE.skills.flatMap((g) => g.items.map((s) => s.split(' ')[0].toLowerCase()));
-          const match = skills.find((s) => s.startsWith(last));
-          if (match) setInput(`${parts[0]} skill ${match}`);
-        } else if (parts[1].toLowerCase() === 'cert') {
-          const match = CERTIFICATIONS.find((c) => c.id.toLowerCase().startsWith(last));
-          if (match) setInput(`${parts[0]} cert ${match.id}`);
-        } else if (parts[1].toLowerCase() === 'hobby') {
-          const pool = [...MANHWA_COLLECTION.map((m) => m.id), ...GAMES_PLAYED.map((g) => g.id)];
-          const match = pool.find((h) => h.startsWith(last));
-          if (match) setInput(`${parts[0]} hobby ${match}`);
-        }
-      } else if (cmd === 'skills') {
-        const match = SKILL_CATEGORY_WORDS.find((c) => c.startsWith(last));
-        if (match) setInput(`skills ${match}`);
-      } else if (cmd === 'hobbies') {
-        const cats = ['manhwa', 'games'];
-        const match = cats.find((c) => c.startsWith(last));
-        if (match) setInput(`hobbies ${match}`);
+      if (completed !== null && completed !== input) {
+        e.preventDefault();
+        setInput(completed);
       }
     }
   };

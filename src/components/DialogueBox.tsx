@@ -126,16 +126,8 @@ export function DialogueBox({
     <aside className="dialogue-wrap" aria-live="polite">
       <div
         className={`dialogue-box ${isTemporary ? 'dialogue-box--active' : 'dialogue-box--slim'}`}
+        data-dialogue-state={isTemporary ? (finished ? 'ready' : 'typing') : 'idle'}
         onClick={handleBoxClick}
-        tabIndex={isTemporary && finished ? 0 : undefined}
-        role={isTemporary && finished ? 'button' : undefined}
-        aria-label={isTemporary && finished ? 'Press Space or Enter to dismiss' : undefined}
-        onKeyDown={(e) => {
-          if (isTemporary && finished && (e.key === ' ' || e.key === 'Enter')) {
-            e.preventDefault();
-            onDismissTemp();
-          }
-        }}
       >
         {isTemporary && (
           <div className="dialogue-box__portrait-wrap">

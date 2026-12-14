@@ -231,25 +231,27 @@ export function App() {
           <div ref={stageRef} className="world-stage__canvas-host" />
         </main>
 
-        <TouchControls
-          visible={activeModal === null}
-          nearbyHint={nearbyTarget?.actionHint ?? null}
-          onStickChange={handleStickChange}
-          onInteract={() => engineRef.current?.triggerActiveInteract()}
-        />
+        <div className="hud-bottom-dock">
+          <TouchControls
+            visible={activeModal === null}
+            nearbyHint={nearbyTarget?.actionHint ?? null}
+            onStickChange={handleStickChange}
+            onInteract={() => engineRef.current?.triggerActiveInteract()}
+          />
 
-        <DialogueBox
-          speaker={tempDialogue?.speaker ?? 'Yato'}
-          text={tempDialogue?.text ?? DEFAULT_HELPER_TEXT}
-          isCat={tempDialogue?.isCat ?? false}
-          mood={tempDialogue?.mood ?? 'wave'}
-          isTemporary={tempDialogue !== null}
-          minimized={dialogueMinimized}
-          onToggleMinimize={() => setDialogueMinimized((m) => !m)}
-          onDismissTemp={clearTempDialogue}
-          nearbyTarget={nearbyTarget}
-          onInteractNearby={handleInteractNearby}
-        />
+          <DialogueBox
+            speaker={tempDialogue?.speaker ?? 'Yato'}
+            text={tempDialogue?.text ?? DEFAULT_HELPER_TEXT}
+            isCat={tempDialogue?.isCat ?? false}
+            mood={tempDialogue?.mood ?? 'wave'}
+            isTemporary={tempDialogue !== null}
+            minimized={dialogueMinimized}
+            onToggleMinimize={() => setDialogueMinimized((m) => !m)}
+            onDismissTemp={clearTempDialogue}
+            nearbyTarget={nearbyTarget}
+            onInteractNearby={handleInteractNearby}
+          />
+        </div>
 
         <TerminalModal
           open={activeModal === 'terminal'}

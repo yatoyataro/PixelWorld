@@ -25,14 +25,19 @@ export function PixelDialog({
   children,
 }: PixelDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const closingFromPropRef = useRef(false);
   const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) {
+      closingFromPropRef.current = false;
       dialog.showModal();
     } else if (!open && dialog.open) {
+      // Programmatic close driven by `open={false}` (e.g., switching directly from
+      // Terminal to Filing Cabinet) must not fire onClose back into the parent.
+      closingFromPropRef.current = true;
       dialog.close();
     }
   }, [open]);
@@ -65,6 +70,10 @@ export function PixelDialog({
   const handleClose = () => {
     const dialog = ref.current;
     if (dialog) dialog.returnValue = '';
+    if (closingFromPropRef.current) {
+      closingFromPropRef.current = false;
+      return;
+    }
     onClose();
   };
 

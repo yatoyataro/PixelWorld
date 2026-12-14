@@ -161,6 +161,8 @@ export class MinchuAI {
   private postPetRelocate = false; // petted cat must wander off before settling
   private targetX = 2.0;
   private targetZ = 0.95;
+  private lastPlayerX = 0;
+  private lastPlayerZ = 0;
   private lineCursor = 0;
 
   // Full walkable room span (left wall +1.35 .. right wall -1.35), so she can
@@ -259,6 +261,8 @@ export class MinchuAI {
    *        human it likes and wake up when someone steps into nap space.
    */
   update(dt: number, playerX = this.x, playerZ = this.z) {
+    this.lastPlayerX = playerX;
+    this.lastPlayerZ = playerZ;
     this.stateTimer -= dt;
     this.stateElapsed += dt;
 
@@ -444,12 +448,12 @@ export class MinchuAI {
       // Shadow the human: settle just outside arm's reach, never on top of them.
       const angle = Math.random() * Math.PI * 2;
       const reach = 0.9 + Math.random() * 0.5;
-      this.targetX = clamp(this.x + Math.cos(angle) * reach, this.roamMinX, this.roamMaxX);
-      this.targetZ = clamp(this.z + Math.sin(angle) * reach, this.roamMinZ, this.roamMaxZ);
+      this.targetX = clamp(this.lastPlayerX + Math.cos(angle) * reach, this.roamMinX, this.roamMaxX);
+      this.targetZ = clamp(this.lastPlayerZ + Math.sin(angle) * reach, this.roamMinZ, this.roamMaxZ);
     } else if (r < WALK_TOWARD_PLAYER_CHANCE + 0.5) {
       const [hx, hz] = hotspots[Math.floor(Math.random() * hotspots.length)];
-      this.targetX = hx + (Math.random() - 0.5) * 0.8;
-      this.targetZ = hz + (Math.random() - 0.5) * 0.4;
+      this.targetX = clamp(hx + (Math.random() - 0.5) * 0.8, this.roamMinX, this.roamMaxX);
+      this.targetZ = clamp(hz + (Math.random() - 0.5) * 0.4, this.roamMinZ, this.roamMaxZ);
     } else {
       this.targetX = this.roamMinX + Math.random() * (this.roamMaxX - this.roamMinX);
       this.targetZ = this.roamMinZ + Math.random() * (this.roamMaxZ - this.roamMinZ);
