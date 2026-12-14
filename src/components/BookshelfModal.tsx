@@ -7,6 +7,107 @@ interface BookshelfModalProps {
   onClose: () => void;
 }
 
+const pixelSpineCache = new Map<string, ImageData>();
+
+/**
+ * Renders a chunky, retro-quantized pixel-art version of a cover image onto a
+ * tiny canvas (e.g. 14x30 px) scaled up with nearest-neighbor crispness.
+ */
+function PixelSpineArt({
+  src,
+  cols,
+  rows,
+}: {
+  src: string;
+  cols: number;
+  rows: number;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+
+    const cacheKey = `${src}|${cols}x${rows}`;
+    const cached = pixelSpineCache.get(cacheKey);
+    if (cached) {
+      ctx.putImageData(cached, 0, 0);
+      setReady(true);
+      return;
+    }
+
+    let cancelled = false;
+    setReady(false);
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      if (cancelled || !img.naturalWidth || !img.naturalHeight) return;
+      // Cover-crop biased slightly upward so faces & main artwork sit cleanly on the spine.
+      const targetAspect = cols / rows;
+      const srcAspect = img.naturalWidth / img.naturalHeight;
+      let sx = 0;
+      let sy = 0;
+      let sw = img.naturalWidth;
+      let sh = img.naturalHeight;
+      if (srcAspect > targetAspect) {
+        sw = img.naturalHeight * targetAspect;
+        sx = (img.naturalWidth - sw) * 0.5;
+      } else {
+        sh = img.naturalWidth / targetAspect;
+        sy = (img.naturalHeight - sh) * 0.16;
+      }
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'medium';
+      ctx.clearRect(0, 0, cols, rows);
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, cols, rows);
+
+      // Quantize + subtly boost saturation/contrast so it reads as authentic 16-bit pixel art.
+      const imgData = ctx.getImageData(0, 0, cols, rows);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        let r = d[i];
+        let g = d[i + 1];
+        let b = d[i + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        // Saturation + contrast punch
+        r = (lum + (r - lum) * 1.22 - 128) * 1.1 + 128;
+        g = (lum + (g - lum) * 1.22 - 128) * 1.1 + 128;
+        b = (lum + (b - lum) * 1.22 - 128) * 1.1 + 128;
+        // 16-bit stepped palette quantization (step 24)
+        d[i] = Math.max(0, Math.min(255, Math.round(r / 24) * 24));
+        d[i + 1] = Math.max(0, Math.min(255, Math.round(g / 24) * 24));
+        d[i + 2] = Math.max(0, Math.min(255, Math.round(b / 24) * 24));
+        d[i + 3] = 255;
+      }
+      ctx.putImageData(imgData, 0, 0);
+      pixelSpineCache.set(cacheKey, imgData);
+      setReady(true);
+    };
+    img.src = src;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [src, cols, rows]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={cols}
+      height={rows}
+      aria-hidden="true"
+      className={`spine-pixel-art ${ready ? 'spine-pixel-art--ready' : ''}`}
+    />
+  );
+}
+
+// Deterministic subtle height variation (-6..+6 px) so book rows look like real volumes on a shelf.
+const BOOK_HEIGHT_OFFSETS = [0, 5, -3, 4, -5, 2, -2, 6, -4, 1];
+
 function getItemsPerRow(width: number): number {
   if (width >= 980) return 10;
   if (width >= 760) return 8;
@@ -138,7 +239,9 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
             <div key={`${section}-row-${rowIdx}`} className="shelf-row-unit">
               <div
                 className="shelf-row-grid"
-                style={{ gridTemplateColumns: `repeat(${itemsPerRow}, minmax(0, 1fr))` }}
+                style={{
+                  gridTemplateColumns: `repeat(${itemsPerRow}, minmax(0, ${section === 'manhwa' ? 68 : 70}px))`,
+                }}
               >
                 {row.items.map((item, localIdx) => {
                   const globalIdx = row.startIdx + localIdx;
@@ -147,6 +250,10 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
                   const bg = isManhwa
                     ? (item as (typeof MANHWA_COLLECTION)[number]).spineColor
                     : (item as (typeof GAMES_PLAYED)[number]).caseColor;
+                  const heightOffset = isManhwa
+                    ? BOOK_HEIGHT_OFFSETS[globalIdx % BOOK_HEIGHT_OFFSETS.length]
+                    : 0;
+                  const volNum = String(globalIdx + 1).padStart(2, '0');
 
                   return (
                     <button
@@ -161,6 +268,7 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
                       style={{
                         backgroundColor: bg,
                         borderTopColor: item.accentColor,
+                        height: isManhwa ? `${142 + heightOffset}px` : undefined,
                       }}
                       onClick={() => setActiveIdx(globalIdx)}
                       onMouseEnter={() => setHoveredTitle(item.title)}
@@ -168,12 +276,33 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
                       onBlur={() => setHoveredTitle(null)}
                       title={item.title}
                     >
+                      {isManhwa ? (
+                        <span className="book-spine__pages" aria-hidden="true" />
+                      ) : (
+                        <span className="game-case__cap" aria-hidden="true" />
+                      )}
+                      <span className="spine-art-frame" aria-hidden="true">
+                        <PixelSpineArt
+                          src={item.coverUrl}
+                          cols={isManhwa ? 14 : 16}
+                          rows={isManhwa ? 30 : 28}
+                        />
+                        <span className="spine-art-shade" />
+                      </span>
                       <span
                         className={isManhwa ? 'book-spine__band' : 'game-case__strip'}
                         style={{ backgroundColor: item.accentColor }}
+                        aria-hidden="true"
                       />
                       <span className={isManhwa ? 'book-spine__label' : 'game-case__label'}>
                         {item.title}
+                      </span>
+                      <span
+                        className={isManhwa ? 'book-spine__vol' : 'game-case__mark'}
+                        style={{ borderColor: item.accentColor }}
+                        aria-hidden="true"
+                      >
+                        {isManhwa ? volNum : 'PC'}
                       </span>
                     </button>
                   );
