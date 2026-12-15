@@ -3,9 +3,13 @@
 An HD-2D developer portfolio you can walk around in. It's my bedroom rebuilt as a
 playable pixel diorama: start with a lightweight pixel loading intro (Yato
 chasing Minchu along the progress bar with a Skip option), then explore on
-desktop or mobile (portrait & landscape), talk to Minchu the cat, open the
-filing cabinets for project dossiers, browse the bookshelf, or boot up the
-YATO-OS workstation (typewriter terminal + chrome-less in-world browser).
+desktop or mobile (portrait & landscape), pet Minchu the cat, play with the
+rolling yarn ball, stick collectible stickers on the walls, unlock hidden
+achievements, open the filing cabinets for project dossiers, browse the
+bookshelf, or boot up the fullscreen-capable YATO-OS workstation (typewriter
+terminal, chrome-less browser, `POLICIES.TXT`, and 3 IndexedDB-saved pixel
+mini-games: Minchu Snake, 9-world Endless Minchu Run, and 50-stage Logic Gates
+Lab).
 
 **Live site:** <https://yatoyataro.github.io/PixelWorld/>
 
@@ -50,6 +54,7 @@ npm run dev
 | `npm run assets:covers`  | Fetch manhwa/game covers and project preview images                                                |
 | `npm run assets:favicon` | Regenerate pixel-art `favicon.svg`, `favicon.png`, and `apple-touch-icon.png`                      |
 | `npm run assets:loading` | Extract the `192×72` loading-chase sprite strip (`loading-chase.png`) from untouched character sheets |
+| `npm run assets:games` | Regenerate terrain, 36-creature, FX, ground-tile & Snake PNG atlases (`public/assets/games/`) |
 | `npm run assets:all`  | sync + sprites + covers                                                                               |
 
 ## Asset pipeline
