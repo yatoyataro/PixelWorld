@@ -54,6 +54,7 @@ export function PlayerPortrait({ mood = 'neutral', className = '' }: PlayerPortr
   return (
     <canvas
       ref={canvasRef}
+      role="img"
       aria-label={`Yato portrait (${mood})`}
       className={`pixel-art ${className}`}
     />

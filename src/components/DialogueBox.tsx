@@ -1,9 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
 import type { PortraitMood } from '../world/playerAtlas';
 import { PlayerPortrait } from './PlayerPortrait';
+import { MinchuPortrait } from './MinchuPortrait';
 
 export const DEFAULT_HELPER_TEXT =
   'Welcome to my cozy setup! Walk with WASD / Arrow keys (Shift to sprint) or click any object to explore my portfolio.';
+
+export const TOUCH_HELPER_TEXT =
+  'Welcome to my cozy setup! Use the stick or tap anywhere to walk, and tap any object to explore my portfolio.';
 
 interface DialogueBoxProps {
   speaker: string;
@@ -33,7 +37,10 @@ export function DialogueBox({
   const [visibleChars, setVisibleChars] = useState(text.length);
 
   useEffect(() => {
-    if (!isTemporary) {
+    const reduce =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!isTemporary || reduce) {
       setVisibleChars(text.length);
       return;
     }
@@ -123,7 +130,11 @@ export function DialogueBox({
   };
 
   return (
-    <aside className="dialogue-wrap" aria-live="polite">
+    <aside className="dialogue-wrap">
+      {/* Announce completed temporary dialogue once instead of spamming screen readers every 16ms typewriter tick. */}
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {isTemporary ? `${speaker}: ${text}` : ''}
+      </span>
       <div
         className={`dialogue-box ${isTemporary ? 'dialogue-box--active' : 'dialogue-box--slim'}`}
         data-dialogue-state={isTemporary ? (finished ? 'ready' : 'typing') : 'idle'}
@@ -132,9 +143,7 @@ export function DialogueBox({
         {isTemporary && (
           <div className="dialogue-box__portrait-wrap">
             {isCat ? (
-              <div className="dialogue-box__cat-avatar" aria-hidden="true">
-                <span>🐾</span>
-              </div>
+              <MinchuPortrait mood={mood} className="dialogue-box__portrait" />
             ) : (
               <PlayerPortrait mood={mood} className="dialogue-box__portrait" />
             )}
