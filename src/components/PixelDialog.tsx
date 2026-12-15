@@ -5,7 +5,10 @@ interface PixelDialogProps {
   title: string;
   subtitle?: string;
   wide?: boolean;
+  fullscreen?: boolean;
   onClose: () => void;
+  /** Optional Escape-key interceptor. Return true to consume Esc without closing the dialog. */
+  onEscapeIntercept?: () => boolean;
   headerExtra?: ReactNode;
   children: ReactNode;
 }
@@ -20,7 +23,9 @@ export function PixelDialog({
   title,
   subtitle,
   wide = false,
+  fullscreen = false,
   onClose,
+  onEscapeIntercept,
   headerExtra,
   children,
 }: PixelDialogProps) {
@@ -77,11 +82,18 @@ export function PixelDialog({
     onClose();
   };
 
+  const handleCancel = (e: React.SyntheticEvent<HTMLDialogElement>) => {
+    if (onEscapeIntercept && onEscapeIntercept()) {
+      e.preventDefault();
+    }
+  };
+
   return (
     <dialog
       ref={ref}
-      className={`pixel-dialog ${wide ? 'pixel-dialog--wide' : ''}`}
+      className={`pixel-dialog ${wide ? 'pixel-dialog--wide' : ''} ${fullscreen ? 'pixel-dialog--fullscreen' : ''}`}
       aria-labelledby={titleId}
+      onCancel={handleCancel}
       onClose={handleClose}
       {...({ closedby: 'any' } as Record<string, string>)}
     >

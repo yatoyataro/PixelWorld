@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { useExternalLink } from './ExternalLinkProvider';
 import { useTypewriter, type CliActionChip, type TypewriterEntry } from '../hooks/useTypewriter';
 import { PROFILE } from '../data/profile';
+import { achievementStore } from '../achievements/achievementStore';
 import { PROJECTS, getCabinetLayout, type ProjectItem } from '../data/projects';
 import { CERTIFICATIONS } from '../data/certifications';
 import { GAMES_PLAYED, MANHWA_COLLECTION } from '../data/hobbies';
@@ -80,6 +81,8 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
   const [input, setInput] = useState('');
   const [history, setHistory] = useState<string[]>([]);
   const [historyCursor, setHistoryCursor] = useState(-1);
+  const [crtTheme, setCrtTheme] = useState<'mint' | 'amber' | 'cyan'>('mint');
+  const lastHobbyListRef = useRef<'manhwa' | 'games'>('manhwa');
 
   const rootRef = useRef<HTMLDivElement>(null);
   const outputRef = useRef<HTMLDivElement>(null);
@@ -232,18 +235,21 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
       return;
     }
 
-    // 3. view hobby <name|id>
-    if (lower.startsWith('hobby ')) {
-      const q = arg.slice(6).trim().toLowerCase();
+    // 3. view game / view manhwa / view hobby <name|id>
+    const isGameCmd = lower.startsWith('game ');
+    const isManhwaCmd = lower.startsWith('manhwa ') || lower.startsWith('manga ');
+    const isHobbyCmd = lower.startsWith('hobby ');
+    if (isGameCmd || isManhwaCmd || isHobbyCmd) {
+      const rawQ = isGameCmd
+        ? arg.slice(5).trim()
+        : isManhwaCmd
+          ? arg.slice(lower.startsWith('manhwa ') ? 7 : 6).trim()
+          : arg.slice(6).trim();
+      const q = rawQ.toLowerCase();
       const num = Number(q);
       const isNum = Number.isInteger(num) && num >= 1;
-      const manhwa =
-        isNum && num <= MANHWA_COLLECTION.length
-          ? MANHWA_COLLECTION[num - 1]
-          : MANHWA_COLLECTION.find(
-              (m) => m.id.toLowerCase().includes(q) || m.title.toLowerCase().includes(q)
-            );
-      if (manhwa) {
+
+      const pushManhwa = (manhwa: (typeof MANHWA_COLLECTION)[number]) => {
         push([
           { kind: 'accent', text: `=== ${manhwa.type.toUpperCase()} :: ${manhwa.title.toUpperCase()} ===` },
           {
@@ -253,16 +259,9 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
           { kind: 'out', text: `Tags   : ${manhwa.tags.join(', ')}` },
           { kind: 'out', text: `Notes  : ${manhwa.note}` },
         ]);
-        return;
-      }
-      const gameIdx = isNum ? num - MANHWA_COLLECTION.length - 1 : -1;
-      const game =
-        gameIdx >= 0 && gameIdx < GAMES_PLAYED.length
-          ? GAMES_PLAYED[gameIdx]
-          : GAMES_PLAYED.find(
-              (g) => g.id.toLowerCase().includes(q) || g.title.toLowerCase().includes(q)
-            );
-      if (game) {
+      };
+
+      const pushGame = (game: (typeof GAMES_PLAYED)[number]) => {
         const achText = game.achievements
           ? `${game.achievements.unlocked}/${game.achievements.total} (${Math.round(
               (game.achievements.unlocked / Math.max(1, game.achievements.total)) * 100
@@ -288,12 +287,58 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
           { kind: 'out', text: `Tags   : ${game.tags.join(', ')}` },
           { kind: 'out', text: `Notes  : ${game.note}` },
         ]);
-        return;
+      };
+
+      const findManhwa = () =>
+        isNum && num <= MANHWA_COLLECTION.length
+          ? MANHWA_COLLECTION[num - 1]
+          : MANHWA_COLLECTION.find(
+              (m) => m.id.toLowerCase().includes(q) || m.title.toLowerCase().includes(q)
+            );
+      const findGame = () =>
+        isNum && num <= GAMES_PLAYED.length
+          ? GAMES_PLAYED[num - 1]
+          : GAMES_PLAYED.find(
+              (g) => g.id.toLowerCase().includes(q) || g.title.toLowerCase().includes(q)
+            );
+
+      if (isGameCmd) {
+        const g = findGame();
+        if (g) {
+          pushGame(g);
+          return;
+        }
+      } else if (isManhwaCmd) {
+        const m = findManhwa();
+        if (m) {
+          pushManhwa(m);
+          return;
+        }
+      } else {
+        // Respect whichever list the user last browsed (`hobbies games` vs `hobbies manhwa`) for numeric IDs!
+        const checkGamesFirst = isNum && lastHobbyListRef.current === 'games';
+        if (checkGamesFirst) {
+          const g = findGame();
+          if (g) {
+            pushGame(g);
+            return;
+          }
+        }
+        const m = findManhwa();
+        if (m) {
+          pushManhwa(m);
+          return;
+        }
+        const g = findGame();
+        if (g) {
+          pushGame(g);
+          return;
+        }
       }
       push([
         {
           kind: 'out',
-          text: `No hobby matched "${arg.slice(6).trim()}". Try "hobbies manhwa" or "hobbies games".`,
+          text: `No hobby matched "${rawQ}". Try "hobbies games", "hobbies manhwa", "view game 1", or "view manhwa 1".`,
         },
       ]);
       return;
@@ -348,13 +393,19 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
           { kind: 'out', text: '  view <name|id>         - Inspect full project dossier (aliases: inspect, cat, show)' },
           { kind: 'out', text: '  view skill <tech>      - Show projects using a given technology' },
           { kind: 'out', text: `  view cert <name|1-${CERTIFICATIONS.length}>   - Show certificate details & verification link` },
-          { kind: 'out', text: '  view hobby <name>      - Show manhwa or game rating, tags & notes' },
+          { kind: 'out', text: '  view game <name|id>    - Show game playtime, achievements & notes' },
+          { kind: 'out', text: '  view manhwa <name|id>  - Show manhwa/manga rating, tags & notes' },
+          { kind: 'out', text: '  view hobby <name|id>   - Search games & manhwa together' },
           { kind: 'out', text: '  skills [category]      - List skills (e.g. "skills backend", "skills languages")' },
           { kind: 'out', text: '  certs                  - List framed certifications' },
           { kind: 'out', text: '  hobbies [manhwa|manga|games] - Browse bookshelf titles by category' },
+          { kind: 'out', text: '  neofetch               - PixelWorld system & portfolio summary card' },
+          { kind: 'out', text: '  stats                  - Projects, Steam playtime & manhwa library rollup' },
+          { kind: 'out', text: '  theme [mint|amber|cyan]- Switch CRT phosphor color scheme' },
+          { kind: 'out', text: '  random                 - Pick a random project, game, or manhwa to inspect' },
           { kind: 'out', text: '  minchu                 - Check on Minchu the silver tabby cat' },
           { kind: 'out', text: '  open                   - Open external portfolio_terminal (with confirmation)' },
-          { kind: 'out', text: '  clear                  - Clear terminal output' },
+          { kind: 'out', text: '  clear (or Ctrl+L)      - Clear terminal output' },
           {
             kind: 'muted',
             text: `Examples: "view ${EXAMPLE_PROJECT}", "view 2", "view skill ${EXAMPLE_SKILL}", "view hobby ${EXAMPLE_MANHWA}"`,
@@ -458,6 +509,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
       case 'hobbies': {
         const sub = argStr.trim().toLowerCase();
         if (sub === 'games') {
+          lastHobbyListRef.current = 'games';
           push([
             { kind: 'accent', text: `GAMES PLAYED (${GAMES_PLAYED.length}):` },
             ...GAMES_PLAYED.map((g, i) => ({
@@ -466,10 +518,11 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
             })),
             {
               kind: 'muted',
-              text: `Tip: Type "view hobby ${EXAMPLE_PIXEL_GAME}" or "view hobby ${EXAMPLE_SURVIVAL_GAME}" for notes.`,
+              text: `Tip: Type "view game 1", "view game ${EXAMPLE_PIXEL_GAME}", or "view hobby ${EXAMPLE_SURVIVAL_GAME}" for notes.`,
             },
           ]);
         } else if (sub === 'manhwa' || sub === 'manga') {
+          lastHobbyListRef.current = 'manhwa';
           push([
             { kind: 'accent', text: `MANHWA & MANGA (${MANHWA_COLLECTION.length}):` },
             ...MANHWA_COLLECTION.map((m, i) => ({
@@ -478,17 +531,21 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
             })),
             {
               kind: 'muted',
-              text: `Tip: Type "view hobby ${EXAMPLE_MANHWA}" or "view hobby ${EXAMPLE_ISEKAI}" for notes.`,
+              text: `Tip: Type "view manhwa 1", "view manhwa ${EXAMPLE_MANHWA}", or "view hobby ${EXAMPLE_ISEKAI}" for notes.`,
             },
           ]);
         } else {
+          const gamesPreview = GAMES_PLAYED.slice(0, MANHWA_PREVIEW_COUNT).map((g) => g.title);
+          const gamesRest = GAMES_PLAYED.length - gamesPreview.length;
           const manhwaPreview = MANHWA_COLLECTION.slice(0, MANHWA_PREVIEW_COUNT).map((m) => m.title);
           const manhwaRest = MANHWA_COLLECTION.length - manhwaPreview.length;
           push([
             { kind: 'accent', text: 'HOBBY BOOKSHELF SUMMARY:' },
             {
               kind: 'out',
-              text: `  Games (${GAMES_PLAYED.length}) : ${GAMES_PLAYED.map((g) => g.title).join(', ')}`,
+              text: `  Games (${GAMES_PLAYED.length}) : ${gamesPreview.join(', ')}${
+                gamesRest > 0 ? ` + ${gamesRest} more` : ''
+              }`,
             },
             {
               kind: 'out',
@@ -498,8 +555,76 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
             },
             {
               kind: 'muted',
-              text: 'Try "hobbies games", "hobbies manhwa", or "view hobby <name>".',
+              text: 'Try "hobbies games", "hobbies manhwa", "view game 1", or "view manhwa 1".',
             },
+          ]);
+        }
+        break;
+      }
+
+      case 'neofetch':
+        achievementStore.recordCliNeofetch();
+        push([
+          { kind: 'accent', text: '   /\\_/\\     yato@pixelworld' },
+          { kind: 'out', text: '  ( ^.^ )    --------------------------' },
+          { kind: 'out', text: '  (> ♥ <)    OS      : YATO-OS v3.2 (HD-2D WebGL)' },
+          { kind: 'out', text: '             Stack   : React 19 · Three.js · TypeScript' },
+          { kind: 'out', text: `             Cabinet : ${PROJECTS.length} Projects (${getCabinetLayout(PROJECTS.length).cabinetCount} Steel Units)` },
+          { kind: 'out', text: `             Shelf   : ${GAMES_PLAYED.length} Games · ${MANHWA_COLLECTION.length} Manhwa/Manga` },
+          { kind: 'out', text: '             Games   : Minchu Snake · Minchu Run · Logic Gates (50 stages)' },
+          { kind: 'out', text: `             Theme   : ${crtTheme.toUpperCase()} Phosphor` },
+        ]);
+        break;
+
+      case 'stats': {
+        const totalHrs = Math.round(
+          GAMES_PLAYED.reduce((acc, g) => {
+            const m = g.hoursPlayed?.replace(/,/g, '').match(/([\d.]+)/);
+            return acc + (m ? Number(m[1]) : 0);
+          }, 0)
+        );
+        const totalAch = GAMES_PLAYED.reduce((acc, g) => acc + (g.achievements?.unlocked ?? 0), 0);
+        push([
+          { kind: 'accent', text: 'PIXELWORLD TELEMETRY ROLLUP:' },
+          { kind: 'out', text: `  Projects     : ${PROJECTS.length} documented (${PROJECTS.filter((p) => p.lifecycle === 'ACTIVE').length} active)` },
+          { kind: 'out', text: `  Certifications: ${CERTIFICATIONS.length} verified credentials` },
+          { kind: 'out', text: `  Games Shelf  : ${GAMES_PLAYED.length} titles · ~${totalHrs.toLocaleString()}+ hrs · ${totalAch} achievements` },
+          { kind: 'out', text: `  Manhwa Shelf : ${MANHWA_COLLECTION.length} SFW titles (MAL synced)` },
+        ]);
+        break;
+      }
+
+      case 'theme': {
+        const next = argStr.trim().toLowerCase();
+        if (next === 'mint' || next === 'amber' || next === 'cyan') {
+          setCrtTheme(next);
+          achievementStore.recordCliTheme(next);
+          push([{ kind: 'accent', text: `Switched CRT phosphor theme to ${next.toUpperCase()}.` }]);
+        } else {
+          push([{ kind: 'out', text: 'Usage: theme [mint|amber|cyan] (e.g. "theme amber")' }]);
+        }
+        break;
+      }
+
+      case 'random': {
+        const roll = Math.random();
+        if (roll < 0.34) {
+          const p = PROJECTS[Math.floor(Math.random() * PROJECTS.length)];
+          push([{ kind: 'muted', text: '🎲 Random Project Pick:' }]);
+          renderProjectDossier(p, push);
+        } else if (roll < 0.67) {
+          const g = GAMES_PLAYED[Math.floor(Math.random() * GAMES_PLAYED.length)];
+          push([
+            { kind: 'accent', text: `🎲 RANDOM GAME :: ${g.title.toUpperCase()}` },
+            { kind: 'out', text: `Genre  : ${g.genre}${g.hoursPlayed ? ` · ${g.hoursPlayed}` : ''}` },
+            { kind: 'out', text: `Notes  : ${g.note}` },
+          ]);
+        } else {
+          const m = MANHWA_COLLECTION[Math.floor(Math.random() * MANHWA_COLLECTION.length)];
+          push([
+            { kind: 'accent', text: `🎲 RANDOM ${m.type.toUpperCase()} :: ${m.title.toUpperCase()}` },
+            { kind: 'out', text: `Status : ${m.status}${m.chapters ? ` (${m.chapters})` : ''}` },
+            { kind: 'out', text: `Notes  : ${m.note}` },
           ]);
         }
         break;
@@ -510,6 +635,34 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
           { kind: 'accent', text: '  /\\_/\\   MINCHU STATUS: COZY & ALERT' },
           { kind: 'out', text: ' ( o.o )  Coat: Silver-grey ticked tabby • Black collar w/ silver tag' },
           { kind: 'out', text: '  > ^ <   Favorite spot: Cool ceramic floor tiles & sliding-door hideout' },
+        ]);
+        break;
+
+      case 'sudo':
+        achievementStore.unlock('sudo-rejected');
+        push([
+          { kind: 'accent', text: '[ACCESS DENIED] yato is not in the sudoers file.' },
+          {
+            kind: 'out',
+            text: 'Root privileges are strictly held by Minchu. Offer tuna to escalate privileges.',
+          },
+        ]);
+        break;
+
+      case 'matrix':
+      case 'hack':
+      case 'konami':
+      case 'coffee':
+        achievementStore.unlock('matrix-hacker');
+        push([
+          { kind: 'accent', text: '01011001 01000001 01010100 01001111 // OVERRIDE ACCEPTED' },
+          {
+            kind: 'out',
+            text:
+              cmd === 'coffee'
+                ? '☕ Brewing 16-bit iced coffee... compiling TypeScript at 200% speed!'
+                : 'Follow the silver tabby. You just tripped a secret YATO-OS easter egg.',
+          },
         ]);
         break;
 
@@ -536,6 +689,11 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
   };
 
   const handleInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.ctrlKey && e.key.toLowerCase() === 'l') {
+      e.preventDefault();
+      clearTypewriter();
+      return;
+    }
     // ↑ / ↓ Command History
     if (e.key === 'ArrowUp') {
       if (history.length === 0) return;
@@ -617,7 +775,7 @@ export function TerminalApp({ onOpenProjectInCabinet }: { onOpenProjectInCabinet
   };
 
   return (
-    <div className="crt-cli" ref={rootRef}>
+    <div className={`crt-cli crt-cli--${crtTheme}`} ref={rootRef}>
       <div
         className="crt-cli__output"
         ref={outputRef}
