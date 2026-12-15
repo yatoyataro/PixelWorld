@@ -1,5 +1,10 @@
 import type { ZoneDefinition } from '../data/zones';
-import { seedPlayerAtlas, seedPlayerSheetImage, type PlayerAtlas } from './playerAtlas';
+import {
+  seedMinchuSheetImage,
+  seedPlayerAtlas,
+  seedPlayerSheetImage,
+  type PlayerAtlas,
+} from './playerAtlas';
 
 export type PreloadPhase = 'engine' | 'sprites' | 'characters' | 'gpu' | 'ready';
 
@@ -47,6 +52,7 @@ function collectZoneAssets(zone: ZoneDefinition): AssetTask[] {
   const highUrls = new Set<string>([
     './assets/sprites/room/wall-plaster.png',
     './assets/sprites/room/floor-tiles.png',
+    './assets/sprites/room/poinsettia-curtains-open.png',
     './assets/sprites/ui/interact-badge.png',
     './assets/sprites/ui/shadow-ellipse.png',
   ]);
@@ -268,6 +274,8 @@ export function startZonePreload(zone: ZoneDefinition): PreloadHandle {
   const primeOrBuffer = (url: string, img: HTMLImageElement) => {
     if (url === PLAYER_SHEET_URL) {
       seedPlayerSheetImage(img);
+    } else if (url === MINCHU_SHEET_URL) {
+      seedMinchuSheetImage(img);
     }
     if (pixelTextureMod) {
       pixelTextureMod.primePixelTexture(url, img);

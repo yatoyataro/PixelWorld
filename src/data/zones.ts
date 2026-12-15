@@ -3,7 +3,8 @@ export type ModalType =
   | 'projects'
   | 'hobbies'
   | 'about'
-  | 'certifications';
+  | 'certifications'
+  | 'achievements';
 
 /**
  * Unified texel density for every zone: 16 pixels per world unit.
@@ -46,6 +47,10 @@ export interface SpritePropDef {
   rows?: number;
   frameDurations?: number[];
   interactableId?: string;
+  /** Secret clickable room micro-toy: no floating [E] badge, no hover glow, no cursor hint. */
+  hiddenToyId?: string;
+  /** Optional Y rotation in radians (e.g. Math.PI / 2 for props flush on the left side wall). */
+  rotationY?: number;
   swayAmp?: number;
   swaySpeed?: number;
   /** Set on ground-level props that must NOT receive a floor contact shadow (flat architectural sprites). */

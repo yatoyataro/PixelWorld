@@ -50,8 +50,8 @@ const cabinetBankCenterX =
 const cabinetBankRightEdge =
   CABINET_START_X + (cabinetCount - 1) * CABINET_SPACING + 0.9;
 
-// Ensure room width comfortably holds all cabinets + right poinsettia curtains + breathing space
-const rightWallX = Math.max(9.6, cabinetBankRightEdge + 2.2);
+// Ensure room width comfortably holds all cabinets + right poinsettia curtains + cat bowl with zero overlap
+const rightWallX = Math.max(9.6, cabinetBankRightEdge + 4.1);
 const leftWallX = -9.6;
 const roomWidth = rightWallX - leftWallX;
 const roomCenterOffsetX = (rightWallX + leftWallX) / 2;
@@ -93,15 +93,16 @@ export const BEDROOM_ZONE: ZoneDefinition = {
     laneIndex: 3,
   },
   props: [
-    // --- Back Architectural Fixtures ---
+    // --- Back & Left-Wall Architectural Fixtures ---
     {
       id: 'wall-outlet-stickers',
       textureUrl: './assets/sprites/room/wall-outlet-stickers.png',
       pixelWidth: 28,
       pixelHeight: 28,
-      x: -8.75,
-      y: 0.95,
-      z: -2.93,
+      x: leftWallX + 1.05,
+      y: 3.15,
+      z: -2.92,
+      hiddenToyId: 'wall-outlet-stickers',
     },
     {
       id: 'sliding-glass-door',
@@ -118,12 +119,13 @@ export const BEDROOM_ZONE: ZoneDefinition = {
     {
       id: 'poinsettia-curtains',
       textureUrl: './assets/sprites/room/poinsettia-curtains.png',
-      pixelWidth: 48,
+      pixelWidth: 52,
       pixelHeight: 96,
-      x: rightWallX - 1.55,
+      x: rightWallX - 2.05,
       y: 1.55,
       z: -2.89,
-      swayAmp: 0.015,
+      hiddenToyId: 'poinsettia-curtains',
+      swayAmp: 0.012,
       swaySpeed: 1.1,
     },
 
@@ -161,6 +163,7 @@ export const BEDROOM_ZONE: ZoneDefinition = {
       x: -8.35,
       y: 0,
       z: -1.15,
+      hiddenToyId: 'stand-fan',
     },
     {
       id: 'hobby-bookshelf',
@@ -185,9 +188,10 @@ export const BEDROOM_ZONE: ZoneDefinition = {
       textureUrl: './assets/sprites/props/cat-bowl.png',
       pixelWidth: 20,
       pixelHeight: 14,
-      x: -4.65,
+      x: rightWallX - 1.55,
       y: 0,
-      z: -2.32,
+      z: -1.35,
+      hiddenToyId: 'cat-bowl',
     },
 
     // --- Back-Center-Left: Holiday Side Table + Pothos + Tilted Tablet/Wallet ---
@@ -219,6 +223,7 @@ export const BEDROOM_ZONE: ZoneDefinition = {
       x: -3.55,
       y: 2.02,
       z: -1.98,
+      hiddenToyId: 'pothos-plant',
       swayAmp: 0.012,
       swaySpeed: 1.5,
     },
@@ -230,6 +235,7 @@ export const BEDROOM_ZONE: ZoneDefinition = {
       x: -2.6,
       y: 2.02,
       z: -1.84,
+      hiddenToyId: 'tablet-clutter',
       // Pink charging-tablet glow — soft and close-range (light derives from this data).
       castGlowColor: '#ff9ec4',
       castGlowIntensity: 1.0,
@@ -309,6 +315,7 @@ export const BEDROOM_ZONE: ZoneDefinition = {
       x: 2.75,
       y: 0.0,
       z: -1.96,
+      hiddenToyId: 'pc-tower',
       // Tower RGB glow (values preserve the legacy hardcoded pcGlowLight exactly).
       castGlowColor: '#ff8a3d',
       castGlowIntensity: 1.05,
@@ -337,6 +344,7 @@ export const BEDROOM_ZONE: ZoneDefinition = {
       x: 2.78,
       y: 2.24,
       z: -1.98,
+      hiddenToyId: 'speaker-router',
       volumeBox: {
         w: 1.15,
         h: 1.28,
@@ -391,6 +399,7 @@ export const BEDROOM_ZONE: ZoneDefinition = {
       z: 1.02,
       scale: 0.74,
       foregroundFade: true,
+      hiddenToyId: 'red-armchair',
       volumeBox: {
         w: 1.9,
         h: 1.42,

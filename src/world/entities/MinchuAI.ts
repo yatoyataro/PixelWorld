@@ -157,16 +157,17 @@ export class MinchuAI {
   private readonly animator: SpriteSheetAnimator;
   private unsubSheetReady?: () => void;
 
-  // Asleep at her favorite armchair corner on load — a real cat at rest.
+  // Start awake & alert near her armchair corner for a lively first impression!
   x = 2.0;
   z = 0.95;
-  state: MinchuState = 'SLEEPING';
+  state: MinchuState = 'IDLE';
   private facingLeft = false;
-  private stateTimer = 21; // asleep on load — a real cat at rest
+  private stateTimer = 4.5;
   private stateElapsed = 0;
   private pendingHappy = false;
   private pendingNapWalk = false; // walking to a favorite corner before a nap
   private postPetRelocate = false; // petted cat must wander off before settling
+  private bowlVisitCallback: (() => void) | null = null;
   private targetX = 2.0;
   private targetZ = 0.95;
   private lastPlayerX = 0;
@@ -178,14 +179,18 @@ export class MinchuAI {
   private readonly roamMaxX: number;
   private readonly roamMinZ: number;
   private readonly roamMaxZ: number;
-  private readonly walkSpeed = 1.45;
+  private readonly zRef: number;
+  private readonly cameraZ: number;
+  private readonly walkSpeed = 1.55;
 
-  constructor(walkBounds?: { minX: number; maxX: number; depthLanes?: number[] }) {
+  constructor(walkBounds?: { minX: number; maxX: number; depthLanes?: number[] }, cameraZ = 15.2) {
     this.roamMinX = walkBounds?.minX ?? -8.25;
     this.roamMaxX = walkBounds?.maxX ?? 10.0;
     const lanes = walkBounds?.depthLanes;
     this.roamMinZ = lanes?.length ? Math.min(...lanes) - 0.25 : -1.2;
     this.roamMaxZ = lanes?.length ? Math.max(...lanes) - 0.2 : 2.35;
+    this.zRef = lanes?.length ? lanes[Math.floor(lanes.length / 2)] : 0.55;
+    this.cameraZ = cameraZ;
     // Cairo sheet: 8 cols x 6 rows of 192x224 native frames (converted and
     // ground-line-verified by scripts/convert-minchu-cairo.mjs). Rows 1 and 2
     // are dedicated hand-drawn left/right walk cycles (not mirrors), so facing
@@ -204,17 +209,20 @@ export class MinchuAI {
         walkLeft: { row: 2, frames: 8, durations: [100, 100, 100, 100, 100, 100, 100, 100], loop: true },
         groom: { row: 3, frames: 8, durations: [220, 220, 220, 220, 220, 220, 220, 220], loop: true },
         sleep: {
+          // Cols 1-4 are curled closed-eye sleep poses (col 0 has wide-open eyes).
           row: 4,
-          start: 0,
-          frames: 5,
-          durations: [1700, 1500, 1500, 1700, 1600],
+          start: 1,
+          frames: 4,
+          durations: [1600, 1500, 1700, 1600],
           loop: true,
         },
         wake: { row: 4, start: 4, frames: 4, durations: [520, 430, 430, 500], loop: false },
-        play: { row: 5, frames: 8, durations: [130, 130, 130, 130, 130, 130, 130, 130], loop: true },
-        happy: { row: 5, frames: 8, durations: [120, 120, 120, 120, 120, 120, 120, 120], loop: true },
+        // Play cycles strictly the cohesive paw-swat/belly-roll frames (cols 4-6) instead of strobing all 8 poses.
+        play: { row: 5, start: 4, frames: 3, durations: [210, 230, 230], loop: true },
+        // Happy loops the closed-eye smiling purr frames (Row 0 cols 5-7).
+        happy: { row: 0, start: 5, frames: 3, durations: [240, 260, 320], loop: true },
       },
-      'sleep',
+      'idle',
       { smooth: true } // hi-res AA art: linear sampling + mipmaps (see loadPixelTexture)
     );
 
@@ -257,6 +265,24 @@ export class MinchuAI {
     this.group.position.set(this.x, 0, this.z);
   }
 
+  /** Summons Minchu to trot over to her cat bowl (far right of room) and celebrate! */
+  summonToBowl(bowlX: number, bowlZ: number, onArrive?: () => void) {
+    this.pendingNapWalk = false;
+    this.postPetRelocate = false;
+    this.pendingHappy = false;
+    this.bowlVisitCallback = onArrive ?? null;
+    this.state = 'WALKING';
+    this.stateElapsed = 0;
+    this.targetX = clamp(bowlX - 0.65, this.roamMinX, this.roamMaxX);
+    this.targetZ = clamp(bowlZ + 0.55, this.roamMinZ, this.roamMaxZ);
+    const travel = Math.hypot(this.targetX - this.x, this.targetZ - this.z);
+    this.stateTimer = clamp(travel / this.walkSpeed + 2.5, 4, 18);
+    if (Math.abs(this.targetX - this.x) > 0.05) {
+      this.facingLeft = this.targetX < this.x;
+    }
+    this.animator.play(this.facingLeft ? 'walkLeft' : 'walkRight', true);
+  }
+
   pet(): string {
     this.pendingNapWalk = false; // any in-flight nap trip is superseded
     if (this.state === 'SLEEPING') {
@@ -289,7 +315,12 @@ export class MinchuAI {
       const dz = this.targetZ - this.z;
       const dist = Math.hypot(dx, dz);
       if (dist < 0.1 || this.stateTimer <= 0) {
-        if (this.pendingNapWalk) {
+        if (this.bowlVisitCallback) {
+          const cb = this.bowlVisitCallback;
+          this.bowlVisitCallback = null;
+          this.enterState('HAPPY', 3.0);
+          cb();
+        } else if (this.pendingNapWalk) {
           // Reached (or ran out of budget en route to) the chosen corner: nap here.
           this.pendingNapWalk = false;
           this.enterState('SLEEPING');
@@ -332,6 +363,14 @@ export class MinchuAI {
     }
 
     this.animator.update(dt);
+    // Match PlayerController's subtle ~13% Z-depth scaling curve so Minchu stays proportionate across lanes
+    const span = Math.max(0.001, this.roamMaxZ - this.roamMinZ);
+    const rawScaleAt = (zv: number) => {
+      const t = clamp((zv - this.roamMinZ) / span, 0, 1);
+      return (1 + 0.13 * t) * ((this.cameraZ - zv) / (this.cameraZ - this.roamMinZ));
+    };
+    const zScale = rawScaleAt(this.z) / rawScaleAt(this.zRef);
+    this.group.scale.set(zScale, zScale, 1);
     this.group.position.set(this.x, 0, this.z);
   }
 
@@ -476,11 +515,22 @@ export class MinchuAI {
       this.targetX = this.roamMinX + Math.random() * (this.roamMaxX - this.roamMinX);
       this.targetZ = this.roamMinZ + Math.random() * (this.roamMaxZ - this.roamMinZ);
     }
+    // Keep roam endpoints clear of foreground red-armchair & lap-table footprints
+    const inArmchair =
+      this.targetX > -0.8 && this.targetX < 1.35 && this.targetZ > 0.35 && this.targetZ < 1.35;
+    const inLapTable =
+      this.targetX > -3.7 && this.targetX < -2.05 && this.targetZ > 0.4 && this.targetZ < 1.3;
+    if (inArmchair || inLapTable) {
+      this.targetZ = clamp(this.targetZ + 0.95, this.roamMinZ, this.roamMaxZ);
+    }
     // Distance-scaled walk budget: cross-room hauls (fan ↔ far right ≈ 18u)
     // used to hit the old fixed 7.5s cap mid-stride and snap into the next
     // bout halfway across the room.
     const travel = Math.hypot(this.targetX - this.x, this.targetZ - this.z);
     this.stateTimer = clamp(travel / this.walkSpeed + 1.6, 5, 16);
+    if (Math.abs(this.targetX - this.x) > 0.05) {
+      this.facingLeft = this.targetX < this.x;
+    }
     this.animator.play(this.facingLeft ? 'walkLeft' : 'walkRight', true);
   }
 

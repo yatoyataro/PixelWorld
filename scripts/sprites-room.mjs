@@ -132,30 +132,21 @@ function makeSlidingGlassDoor(dir) {
   c.save(path.join(dir, 'room/sliding-glass-door.png'));
 }
 
-// 4. Poinsettia Christmas Curtains (48x96)
-function makePoinsettiaCurtains(dir) {
-  const c = new PixelCanvas(48, 96);
-  // Curtain rod at top
-  c.fillRect(0, 0, 48, 3, '#3b2e3c');
-  c.fillRect(0, 1, 48, 1, '#6e5c6b');
+// 4. Poinsettia Christmas Curtains — Closed & Open (52x96 each, rich pleated fabric + brass rod)
+function drawCurtainRod(c) {
+  // Walnut & brass rod with finials and hanging rings
+  c.fillRect(2, 2, 48, 3, '#3b2824');
+  c.fillRect(2, 2, 48, 1, '#7a5846');
+  c.fillRect(0, 1, 3, 5, '#d4a64a'); // left brass finial
+  c.fillRect(49, 1, 3, 5, '#d4a64a'); // right brass finial
+  c.set(1, 2, '#fff0b8');
+  c.set(50, 2, '#fff0b8');
+  for (const rx of [6, 12, 18, 24, 30, 36, 42, 46]) {
+    c.fillRect(rx, 4, 2, 2, '#c7973c');
+  }
+}
 
-  // Left cream panel with red poinsettias & green holly leaves (x: 2..26)
-  for (let x = 2; x < 27; x++) {
-    const fold = Math.sin((x - 2) * 0.48);
-    const col = fold > 0.35 ? '#f2e8da' : fold < -0.35 ? '#c7b8a8' : '#e0d5c5';
-    c.fillRect(x, 3, 1, 91, col);
-  }
-  // Right crimson damask panel (x: 27..47)
-  for (let x = 27; x < 47; x++) {
-    const fold = Math.sin((x - 27) * 0.55);
-    const col = fold > 0.3 ? '#d92e3b' : fold < -0.3 ? '#7c1727' : '#b22030';
-    c.fillRect(x, 3, 1, 91, col);
-  }
-  // Draw pixel poinsettia flowers & holly leaves on the cream panel
-  const flowerSpots = [
-    [10, 14], [20, 26], [8, 40], [19, 54], [9, 68], [20, 82],
-    [35, 20], [39, 46], [34, 72],
-  ];
+function drawPoinsettiaPattern(c, flowerSpots, isRedPanelFn) {
   const flower = [
     '..gg..',
     '.gRRg.',
@@ -164,17 +155,126 @@ function makePoinsettiaCurtains(dir) {
     '..gg..',
   ];
   for (const [fx, fy] of flowerSpots) {
-    const isRedPanel = fx > 26;
+    const isRed = isRedPanelFn(fx);
     c.drawPattern(fx - 3, fy - 2, flower, {
-      g: isRedPanel ? '#265c3a' : '#2e7d47',
-      R: isRedPanel ? '#e8434e' : '#cc2333',
+      g: isRed ? '#225937' : '#2d7d47',
+      R: isRed ? '#eb4b55' : '#cc2333',
       Y: '#f5c84c',
     });
   }
-  // Scalloped hem shadow & sel-out border
-  c.fillRect(2, 92, 45, 2, '#5a1322');
-  c.applyOutline(OUT, OUT_WARM);
-  c.save(path.join(dir, 'room/poinsettia-curtains.png'));
+}
+
+function makePoinsettiaCurtains(dir) {
+  // --- CLOSED CURTAINS (52x96) ---
+  const closed = new PixelCanvas(52, 96);
+  drawCurtainRod(closed);
+
+  // Left cream pleated panel (x: 3..25)
+  for (let x = 3; x < 26; x++) {
+    const fold = Math.sin((x - 3) * 0.62);
+    const col = fold > 0.35 ? '#f5ece0' : fold < -0.35 ? '#c4b3a1' : '#e3d8c8';
+    closed.fillRect(x, 6, 1, 86, col);
+    // Top gather shadow
+    closed.fillRect(x, 6, 1, 3, fold < 0 ? '#a89684' : '#d6c8b6');
+  }
+  // Center seam shadow between panels
+  closed.fillRect(25, 6, 2, 86, '#4a1822');
+
+  // Right crimson pleated velvet panel (x: 27..49)
+  for (let x = 27; x < 49; x++) {
+    const fold = Math.sin((x - 27) * 0.62);
+    const col = fold > 0.35 ? '#e03442' : fold < -0.35 ? '#7a1524' : '#b52031';
+    closed.fillRect(x, 6, 1, 86, col);
+    closed.fillRect(x, 6, 1, 3, fold < 0 ? '#5c0e1b' : '#961928');
+  }
+
+  // Gold embroidered vertical trim along inner edges
+  closed.fillRect(24, 6, 1, 86, '#e0b352');
+  closed.fillRect(27, 6, 1, 86, '#e0b352');
+
+  drawPoinsettiaPattern(
+    closed,
+    [
+      [10, 16], [19, 28], [9, 44], [19, 58], [10, 74], [19, 84],
+      [35, 20], [42, 36], [34, 52], [41, 68], [35, 82],
+    ],
+    (fx) => fx >= 27
+  );
+
+  // Scalloped hem & gold tassel fringe at bottom
+  closed.fillRect(3, 90, 46, 2, '#5a1322');
+  for (let x = 4; x < 48; x += 3) {
+    closed.fillRect(x, 92, 2, 2, '#e0b352');
+  }
+  closed.applyOutline(OUT, OUT_WARM);
+  closed.save(path.join(dir, 'room/poinsettia-curtains.png'));
+
+  // --- OPEN CURTAINS WITH TRANSPARENT WINDOW OPENING (52x96) ---
+  const open = new PixelCanvas(52, 96);
+  drawCurtainRod(open);
+
+  // Crisp interior wooden window frame & mullions around the central transparent panes
+  open.fillRect(10, 7, 32, 3, '#ded5c8'); // top frame
+  open.fillRect(10, 81, 32, 5, '#e8dfd2'); // window sill
+  open.fillRect(10, 85, 32, 2, '#a39485'); // sill underside shadow
+  open.fillRect(10, 7, 3, 76, '#ded5c8'); // left frame
+  open.fillRect(39, 7, 3, 76, '#ded5c8'); // right frame
+  // Center cross mullions (transparent panes let dynamic Time-of-Day sky shine through!)
+  open.fillRect(25, 10, 2, 71, '#d6ccb8');
+  open.fillRect(13, 44, 26, 2, '#d6ccb8');
+
+  // Left cream panel swept & cinched back with gold tie-back at y=58
+  for (let y = 6; y < 92; y++) {
+    const distFromTie = Math.abs(y - 58);
+    const width = y < 58
+      ? Math.round(9 + (1 - y / 58) * 6) // wide at top (15px), cinched to 9px at tie
+      : Math.round(9 + ((y - 58) / 34) * 5); // flares slightly at bottom (14px)
+    for (let dx = 0; dx < width; dx++) {
+      const x = 3 + dx;
+      const fold = Math.sin(dx * 0.85 + y * 0.04);
+      const col = fold > 0.3 ? '#f5ece0' : fold < -0.3 ? '#c2b09c' : '#e3d8c8';
+      open.set(x, y, col);
+    }
+    // Inner gold trim along curved drape edge
+    open.set(3 + width - 1, y, '#e0b352');
+    if (distFromTie <= 1) {
+      open.fillRect(3, y, width, 1, '#f0c451'); // golden tie-back sash
+    }
+  }
+
+  // Right crimson panel swept & cinched back symmetrically
+  for (let y = 6; y < 92; y++) {
+    const distFromTie = Math.abs(y - 58);
+    const width = y < 58
+      ? Math.round(9 + (1 - y / 58) * 6)
+      : Math.round(9 + ((y - 58) / 34) * 5);
+    for (let dx = 0; dx < width; dx++) {
+      const x = 48 - dx;
+      const fold = Math.sin(dx * 0.85 + y * 0.04);
+      const col = fold > 0.3 ? '#e03442' : fold < -0.3 ? '#7a1524' : '#b52031';
+      open.set(x, y, col);
+    }
+    open.set(48 - width + 1, y, '#e0b352');
+    if (distFromTie <= 1) {
+      open.fillRect(49 - width, y, width, 1, '#f0c451');
+    }
+  }
+
+  // Small poinsettia accents on the gathered side folds
+  drawPoinsettiaPattern(
+    open,
+    [
+      [9, 18], [8, 38], [8, 76],
+      [42, 20], [43, 40], [43, 76],
+    ],
+    (fx) => fx >= 27
+  );
+
+  // Subtle gold tassels dangling from tie-backs
+  open.fillRect(11, 60, 2, 5, '#f0c451');
+  open.fillRect(39, 60, 2, 5, '#f0c451');
+  open.applyOutline(OUT, OUT_WARM);
+  open.save(path.join(dir, 'room/poinsettia-curtains-open.png'));
 }
 
 // 5. Wall Outlet + Cute Stickers (28x28)

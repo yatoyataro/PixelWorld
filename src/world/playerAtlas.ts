@@ -51,10 +51,12 @@ export const PORTRAIT_MOOD_SPEC: Record<PortraitMood, { row: number; col: number
 
 const ATLAS_URL = './assets/sprites/characters/player-atlas.json';
 const SHEET_URL = './assets/sprites/characters/player-sheet.png';
+const MINCHU_SHEET_URL = './assets/sprites/minchu/minchu-sheet.png';
 
 let atlasPromise: Promise<PlayerAtlas> | null = null;
 let cachedAtlas: PlayerAtlas | null = null;
 let sheetImagePromise: Promise<HTMLImageElement> | null = null;
+let minchuSheetImagePromise: Promise<HTMLImageElement> | null = null;
 
 /** Seeds the atlas cache directly from AssetPreloader to avoid a second fetch. */
 export function seedPlayerAtlas(atlas: PlayerAtlas): void {
@@ -65,6 +67,26 @@ export function seedPlayerAtlas(atlas: PlayerAtlas): void {
 /** Seeds the decoded player-sheet Image directly from AssetPreloader. */
 export function seedPlayerSheetImage(img: HTMLImageElement): void {
   sheetImagePromise = Promise.resolve(img);
+}
+
+/** Seeds the decoded minchu-sheet Image directly from AssetPreloader for MinchuPortrait. */
+export function seedMinchuSheetImage(img: HTMLImageElement): void {
+  minchuSheetImagePromise = Promise.resolve(img);
+}
+
+export function loadMinchuSheetImage(): Promise<HTMLImageElement> {
+  if (!minchuSheetImagePromise) {
+    minchuSheetImagePromise = new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = (err) => {
+        minchuSheetImagePromise = null;
+        reject(err);
+      };
+      img.src = MINCHU_SHEET_URL;
+    });
+  }
+  return minchuSheetImagePromise;
 }
 
 export function getCachedPlayerAtlas(): PlayerAtlas | null {

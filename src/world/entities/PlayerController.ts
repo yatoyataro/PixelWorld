@@ -101,6 +101,15 @@ const CLIPS: Record<string, AtlasClip> = {
       { row: 5, col: 7, duration: 130 },
     ],
   },
+  kneel: {
+    // Verified whole-body crouching/kneeling pose (Row 5 cols 5 & 8) for petting Minchu up close.
+    loop: false,
+    frames: [
+      { row: 5, col: 5, duration: 90 },
+      { row: 5, col: 8, duration: 420 },
+      { row: 5, col: 5, duration: 90 },
+    ],
+  },
   interact_side: {
     loop: false,
     frames: [
@@ -133,6 +142,8 @@ export class PlayerController {
   facingLeft = false;
   facingDir: FacingDir = 'down';
   isMoving = false;
+  isSprinting = false;
+  currentSpeed = 0;
 
   private readonly minX: number;
   private readonly maxX: number;
@@ -261,9 +272,18 @@ export class PlayerController {
     }
   }
 
+  triggerHop() {
+    if (this.disposed || this.actionTimer > 0) return;
+    this.idleSeconds = 0;
+    this.facingDir = 'down';
+    this.facingLeft = false;
+    this.actionTimer = 0.46;
+    this.playClip('hop', true);
+  }
+
   playWelcomeHop() {
     if (this.disposed || this.isMoving || this.actionTimer > 0 || !this.mesh.visible) return;
-    this.triggerInteract(undefined, undefined, true);
+    this.triggerHop();
   }
 
   /**
@@ -368,10 +388,12 @@ export class PlayerController {
   triggerInteract(targetX?: number, targetZ?: number, celebratory = false) {
     this.idleSeconds = 0;
     if (celebratory) {
-      this.facingDir = 'down';
-      this.facingLeft = false;
-      this.actionTimer = 0.48;
-      this.playClip('hop', true);
+      if (typeof targetX === 'number' && Math.abs(targetX - this.x) > 0.15) {
+        this.facingLeft = targetX < this.x;
+      }
+      this.facingDir = 'side';
+      this.actionTimer = 0.6;
+      this.playClip('kneel', true);
       return;
     }
 
@@ -379,14 +401,14 @@ export class PlayerController {
     if (lookingBack) {
       this.facingDir = 'up';
       this.facingLeft = false;
-      this.actionTimer = 0.42;
+      this.actionTimer = 0.45;
       this.playClip('interact_up', true);
     } else {
       if (typeof targetX === 'number' && Math.abs(targetX - this.x) > 0.15) {
         this.facingLeft = targetX < this.x;
       }
       this.facingDir = 'side';
-      this.actionTimer = 0.44;
+      this.actionTimer = 0.49;
       this.playClip('interact_side', true);
     }
   }
@@ -443,7 +465,8 @@ export class PlayerController {
       (this.currentClip === 'walk_side' ||
         this.currentClip === 'run_side' ||
         this.currentClip === 'idle_side' ||
-        this.currentClip === 'interact_side');
+        this.currentClip === 'interact_side' ||
+        this.currentClip === 'kneel');
 
     if (shouldFlip) {
       this.texture.repeat.set(-uW, vH);
@@ -454,13 +477,19 @@ export class PlayerController {
     }
 
     const zScale = this.computeDepthCompensationScale(this.z);
-    const worldPerPx = (STANDING_WORLD_HEIGHT / this.atlas.refHeight) * zScale;
+    // Normalize Row 0 (idle_down, bodyH=180 vs refHeight=163) so Yato doesn't pop +10.4% taller on stop.
+    const refPxHeight =
+      safeRow === 0 && frame.bodyH > this.atlas.refHeight ? frame.bodyH : this.atlas.refHeight;
+    const worldPerPx = (STANDING_WORLD_HEIGHT / refPxHeight) * zScale;
     const planeW = frame.w * worldPerPx;
     const planeH = frame.h * worldPerPx;
     this.mesh.scale.set(planeW, planeH, 1);
 
-    // Lock bottom-center shoe anchor strictly to floor y = 0 and centered on contact shadow
-    const footDeltaX = (frame.w / 2 - frame.footOffsetX) * worldPerPx;
+    // Lock bottom-center shoe anchor strictly to floor y = 0 and centered on contact shadow.
+    // During run_side (mid-air stride col 3 has trailing-shoe footOffsetX=14), anchor X to frame midpoint
+    // so Yato's torso glides smoothly with zero horizontal snap jitter.
+    const anchorX = this.currentClip === 'run_side' ? frame.w / 2 : frame.footOffsetX;
+    const footDeltaX = (frame.w / 2 - anchorX) * worldPerPx;
     this.mesh.position.x = shouldFlip ? -footDeltaX : footDeltaX;
     this.mesh.position.y = (frame.footOffsetY - frame.h / 2) * worldPerPx;
 
@@ -549,6 +578,8 @@ export class PlayerController {
     }
 
     this.isMoving = Math.abs(vx) > 0.01 || steppingDepth !== 0;
+    this.isSprinting = sprinting && Math.abs(vx) > 0.01;
+    this.currentSpeed = this.isMoving ? (this.isSprinting ? this.runSpeed : this.walkSpeed) : 0;
 
     if (this.isMoving) {
       this.idleSeconds = 0;
