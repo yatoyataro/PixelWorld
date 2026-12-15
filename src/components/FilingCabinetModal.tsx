@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PixelDialog } from './PixelDialog';
 import { useExternalLink } from './ExternalLinkProvider';
 import { DRAWERS_PER_CABINET, PROJECTS, getCabinetLayout } from '../data/projects';
@@ -10,6 +10,7 @@ interface FilingCabinetModalProps {
 }
 
 type FolderTab = 'overview' | 'stack' | 'evidence' | 'links';
+type LifecycleFilter = 'ALL' | 'ACTIVE' | 'ARCHIVED';
 
 export function FilingCabinetModal({
   open,
@@ -19,7 +20,10 @@ export function FilingCabinetModal({
   const { requestExternalNavigation } = useExternalLink();
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [activeTab, setActiveTab] = useState<FolderTab>('overview');
+  const [lifecycleFilter, setLifecycleFilter] = useState<LifecycleFilter>('ALL');
+  const [highlightTech, setHighlightTech] = useState<string | null>(null);
   const [emptyToast, setEmptyToast] = useState<string | null>(null);
+  const folderRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open || !initialProjectId) return;
@@ -44,8 +48,15 @@ export function FilingCabinetModal({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      // Do not intercept arrow keys while a stacked confirm dialog is open on top.
+      // Do not intercept arrow keys while a stacked confirm dialog is open or while navigating folder tabs.
       if (document.querySelectorAll('dialog[open]').length > 1) return;
+      if (
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+        e.target instanceof HTMLElement &&
+        e.target.closest('.manila-tabs')
+      ) {
+        return;
+      }
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         setSelectedIdx((i) => (i + 1) % PROJECTS.length);
@@ -82,6 +93,40 @@ export function FilingCabinetModal({
       subtitle={`${PROJECTS.length} Projects (${activeCount} Active, ${archivedCount} Archived) • ${cabinetCount} Cabinets (${emptySlots} Empty) • ↑/↓/←/→ or Click`}
       wide
     >
+      <div className="cabinet-filter-bar">
+        {(['ALL', 'ACTIVE', 'ARCHIVED'] as const).map((lf) => (
+          <button
+            key={lf}
+            type="button"
+            className={`shelf-pill ${lifecycleFilter === lf ? 'shelf-pill--active' : ''}`}
+            onClick={() => {
+              setLifecycleFilter(lf);
+              setHighlightTech(null);
+              if (lf !== 'ALL') {
+                const firstIdx = PROJECTS.findIndex((p) => p.lifecycle === lf);
+                if (firstIdx >= 0) setSelectedIdx(firstIdx);
+              }
+            }}
+          >
+            {lf === 'ALL'
+              ? `ALL (${PROJECTS.length})`
+              : lf === 'ACTIVE'
+                ? `ACTIVE (${activeCount})`
+                : `ARCHIVED (${archivedCount})`}
+          </button>
+        ))}
+        {highlightTech && (
+          <button
+            type="button"
+            className="shelf-pill shelf-pill--active"
+            onClick={() => setHighlightTech(null)}
+            title="Clear technology filter"
+          >
+            Stack: {highlightTech} ✕
+          </button>
+        )}
+      </div>
+
       <div className="cabinet-layout cabinet-layout--multi">
         {/* Top/Left: Dynamic Side-by-Side 3-Drawer Steel Cabinet Bank */}
         <div className="cabinet-bank-wrap">
@@ -126,6 +171,9 @@ export function FilingCabinetModal({
                   }
 
                   const isOpen = slotIdx === selectedIdx;
+                  const dimmed =
+                    (lifecycleFilter !== 'ALL' && item.lifecycle !== lifecycleFilter) ||
+                    (highlightTech !== null && !item.stack.includes(highlightTech));
                   return (
                     <button
                       key={item.id}
@@ -135,10 +183,17 @@ export function FilingCabinetModal({
                       tabIndex={isOpen ? 0 : -1}
                       className={`cabinet-drawer ${isOpen ? 'cabinet-drawer--open' : ''} ${
                         item.lifecycle === 'ARCHIVED' ? 'cabinet-drawer--archived' : ''
-                      }`}
+                      } ${dimmed ? 'cabinet-drawer--dimmed' : ''}`}
                       onClick={() => {
                         setSelectedIdx(slotIdx);
                         setEmptyToast(null);
+                        if (window.innerWidth <= 720) {
+                          const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                          folderRef.current?.scrollIntoView({
+                            behavior: reduce ? 'auto' : 'smooth',
+                            block: 'start',
+                          });
+                        }
                       }}
                     >
                       <div className="cabinet-drawer__plate">
@@ -180,7 +235,7 @@ export function FilingCabinetModal({
         </div>
 
         {/* Manila Folder Dossier for Selected Project */}
-        <div className="manila-folder" key={project.id}>
+        <div className="manila-folder" ref={folderRef} key={project.id}>
           <div className="manila-tabs" role="tablist" aria-label="Project document tabs">
             {(
               [
@@ -247,12 +302,17 @@ export function FilingCabinetModal({
               <div className="manila-section">
                 <h3 className="manila-subheading">Project Category</h3>
                 <p className="manila-body">{project.type}</p>
-                <h3 className="manila-subheading">Technologies &amp; Tooling</h3>
+                <h3 className="manila-subheading">Technologies &amp; Tooling (click to highlight matching drawers)</h3>
                 <div className="tag-grid">
                   {project.stack.map((tech) => (
-                    <span key={tech} className="paper-tag">
+                    <button
+                      key={tech}
+                      type="button"
+                      className={`paper-tag paper-tag--clickable ${highlightTech === tech ? 'paper-tag--active' : ''}`}
+                      onClick={() => setHighlightTech((cur) => (cur === tech ? null : tech))}
+                    >
                       {tech}
-                    </span>
+                    </button>
                   ))}
                 </div>
               </div>

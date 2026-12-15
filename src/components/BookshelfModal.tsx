@@ -4,7 +4,24 @@ import { GAMES_PLAYED, MANHWA_COLLECTION } from '../data/hobbies';
 
 interface BookshelfModalProps {
   open: boolean;
+  initialTab?: 'manhwa' | 'games' | null;
   onClose: () => void;
+}
+
+type ManhwaFilter = 'all' | 'reading' | 'completed' | 'plan';
+type GameFilter = 'all' | 'steam' | 'perfect' | 'dark-pictures';
+type GameSort = 'default' | 'hours' | 'ach' | 'az';
+
+function parseHoursNum(hours?: string): number {
+  if (!hours) return 0;
+  const clean = hours.replace(/,/g, '');
+  const m = clean.match(/([\d.]+)/);
+  return m ? Number(m[1]) : 0;
+}
+
+function getAchRatio(ach?: { unlocked: number; total: number }): number {
+  if (!ach || ach.total <= 0) return -1;
+  return ach.unlocked / ach.total;
 }
 
 const pixelSpineCache = new Map<string, ImageData>();
@@ -116,10 +133,14 @@ function getItemsPerRow(width: number): number {
   return 4;
 }
 
-export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
+export function BookshelfModal({ open, initialTab, onClose }: BookshelfModalProps) {
   const [section, setSection] = useState<'manhwa' | 'games'>('manhwa');
   const [manhwaIdx, setManhwaIdx] = useState(0);
   const [gameIdx, setGameIdx] = useState(0);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [manhwaFilter, setManhwaFilter] = useState<ManhwaFilter>('all');
+  const [gameFilter, setGameFilter] = useState<GameFilter>('all');
+  const [gameSort, setGameSort] = useState<GameSort>('default');
   const [hoveredTitle, setHoveredTitle] = useState<string | null>(null);
   const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
   const [itemsPerRow, setItemsPerRow] = useState(() =>
@@ -127,6 +148,14 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
   );
 
   const activeSpineRef = useRef<HTMLButtonElement | null>(null);
+  const shelfWallRef = useRef<HTMLDivElement | null>(null);
+  const moveFocusOnSelectRef = useRef(false);
+
+  useEffect(() => {
+    if (open && initialTab) {
+      setSection(initialTab);
+    }
+  }, [open, initialTab]);
 
   useEffect(() => {
     const onResize = () => setItemsPerRow(getItemsPerRow(window.innerWidth));
@@ -134,33 +163,128 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const itemsLength = section === 'manhwa' ? MANHWA_COLLECTION.length : GAMES_PLAYED.length;
-  const activeIdx = section === 'manhwa' ? manhwaIdx : gameIdx;
+  const filteredManhwa = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return MANHWA_COLLECTION.filter((m) => {
+      if (manhwaFilter === 'reading' && m.status !== 'Reading') return false;
+      if (manhwaFilter === 'completed' && m.status !== 'Completed') return false;
+      if (manhwaFilter === 'plan' && m.status !== 'Plan to Read') return false;
+      if (
+        q &&
+        !m.title.toLowerCase().includes(q) &&
+        !m.tags.some((t) => t.toLowerCase().includes(q))
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [searchQuery, manhwaFilter]);
+
+  const filteredGames = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = GAMES_PLAYED.filter((g) => {
+      if (gameFilter === 'steam' && g.platform !== 'Steam') return false;
+      if (
+        gameFilter === 'perfect' &&
+        !(g.achievements && g.achievements.total > 0 && g.achievements.unlocked >= g.achievements.total)
+      ) {
+        return false;
+      }
+      if (gameFilter === 'dark-pictures' && !g.title.toLowerCase().includes('dark pictures')) {
+        return false;
+      }
+      if (
+        q &&
+        !g.title.toLowerCase().includes(q) &&
+        !g.genre.toLowerCase().includes(q) &&
+        !g.tags.some((t) => t.toLowerCase().includes(q))
+      ) {
+        return false;
+      }
+      return true;
+    });
+    if (gameSort === 'hours') {
+      return [...list].sort((a, b) => parseHoursNum(b.hoursPlayed) - parseHoursNum(a.hoursPlayed));
+    }
+    if (gameSort === 'ach') {
+      return [...list].sort((a, b) => getAchRatio(b.achievements) - getAchRatio(a.achievements));
+    }
+    if (gameSort === 'az') {
+      return [...list].sort((a, b) => a.title.localeCompare(b.title));
+    }
+    return list;
+  }, [searchQuery, gameFilter, gameSort]);
+
+  const steamSummary = useMemo(() => {
+    let steamCount = 0;
+    let totalHours = 0;
+    let unlocked = 0;
+    let perfectCount = 0;
+    for (const g of GAMES_PLAYED) {
+      if (g.platform === 'Steam') steamCount++;
+      totalHours += parseHoursNum(g.hoursPlayed);
+      if (g.achievements) {
+        unlocked += g.achievements.unlocked;
+        if (g.achievements.total > 0 && g.achievements.unlocked >= g.achievements.total) {
+          perfectCount++;
+        }
+      }
+    }
+    return { steamCount, totalHours: Math.round(totalHours), unlocked, perfectCount };
+  }, []);
+
+  const currentList = section === 'manhwa' ? filteredManhwa : filteredGames;
+  const itemsLength = currentList.length;
+  const rawIdx = section === 'manhwa' ? manhwaIdx : gameIdx;
+  const activeIdx = itemsLength > 0 ? Math.min(rawIdx, itemsLength - 1) : 0;
   const setActiveIdx = section === 'manhwa' ? setManhwaIdx : setGameIdx;
 
   // Auto-scroll active spine cleanly into view inside the vertical shelf
   useEffect(() => {
     if (!open) return;
-    activeSpineRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    activeSpineRef.current?.scrollIntoView({
+      block: 'nearest',
+      behavior: reduce ? 'auto' : 'smooth',
+    });
+    if (moveFocusOnSelectRef.current) {
+      moveFocusOnSelectRef.current = false;
+      activeSpineRef.current?.focus({ preventScroll: true });
+    }
   }, [activeIdx, section, open]);
 
   // ArrowLeft/Right move prev/next; ArrowUp/Down jump across shelf rows!
   useEffect(() => {
-    if (!open) return;
+    if (!open || itemsLength === 0) return;
     const onKey = (e: KeyboardEvent) => {
-      // Do not intercept arrow keys while a stacked confirm dialog is open on top.
+      // Do not intercept arrow keys while a stacked confirm dialog is open on top or while typing in search.
       if (document.querySelectorAll('dialog[open]').length > 1) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      // Do not hijack ArrowLeft/ArrowRight when the user is navigating the section tabs.
+      if (
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+        e.target instanceof HTMLElement &&
+        e.target.closest('[role="tablist"]')
+      ) {
+        return;
+      }
+      const inShelf =
+        e.target instanceof HTMLElement && Boolean(shelfWallRef.current?.contains(e.target));
       if (e.key === 'ArrowRight') {
         e.preventDefault();
+        moveFocusOnSelectRef.current = inShelf;
         setActiveIdx((i) => (i + 1) % itemsLength);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
+        moveFocusOnSelectRef.current = inShelf;
         setActiveIdx((i) => (i - 1 + itemsLength) % itemsLength);
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
+        moveFocusOnSelectRef.current = inShelf;
         setActiveIdx((i) => Math.min(itemsLength - 1, i + itemsPerRow));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
+        moveFocusOnSelectRef.current = inShelf;
         setActiveIdx((i) => Math.max(0, i - itemsPerRow));
       }
     };
@@ -169,16 +293,15 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
   }, [open, itemsLength, itemsPerRow, setActiveIdx]);
 
   const rows = useMemo(() => {
-    const list = section === 'manhwa' ? MANHWA_COLLECTION : GAMES_PLAYED;
-    const result: Array<{ startIdx: number; items: typeof list }> = [];
-    for (let i = 0; i < list.length; i += itemsPerRow) {
-      result.push({ startIdx: i, items: list.slice(i, i + itemsPerRow) });
+    const result: Array<{ startIdx: number; items: typeof currentList }> = [];
+    for (let i = 0; i < currentList.length; i += itemsPerRow) {
+      result.push({ startIdx: i, items: currentList.slice(i, i + itemsPerRow) });
     }
     return result;
-  }, [section, itemsPerRow]);
+  }, [currentList, itemsPerRow]);
 
-  const selectedManhwa = MANHWA_COLLECTION[manhwaIdx];
-  const selectedGame = GAMES_PLAYED[gameIdx];
+  const selectedManhwa = filteredManhwa[activeIdx] ?? filteredManhwa[0] ?? MANHWA_COLLECTION[0];
+  const selectedGame = filteredGames[activeIdx] ?? filteredGames[0] ?? GAMES_PLAYED[0];
 
   const markCoverFailed = (key: string) => {
     setFailedCovers((prev) => ({ ...prev, [key]: true }));
@@ -220,16 +343,104 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
           </button>
         </div>
 
-        <div className="shelf-hover-readout" aria-live="polite">
+        <div className="shelf-hover-readout">
           {hoveredTitle
             ? `Hovering: ${hoveredTitle}`
-            : `Selected: ${section === 'manhwa' ? selectedManhwa.title : selectedGame.title}`}
+            : itemsLength > 0
+              ? `Selected: ${section === 'manhwa' ? selectedManhwa.title : selectedGame.title}`
+              : 'No matching titles'}
         </div>
       </div>
+
+      {/* Search, Filter Pills, Sort & Steam Stats */}
+      <div className="shelf-toolbar">
+        <input
+          type="search"
+          className="shelf-search"
+          placeholder={section === 'manhwa' ? 'Search manhwa, tags...' : 'Search games, genres...'}
+          value={searchQuery}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            setActiveIdx(0);
+          }}
+          aria-label="Filter bookshelf titles"
+        />
+
+        <div className="shelf-filters">
+          {section === 'manhwa' ? (
+            (
+              [
+                ['all', `All (${MANHWA_COLLECTION.length})`],
+                ['reading', 'Reading'],
+                ['completed', 'Completed'],
+                ['plan', 'Plan to Read'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`shelf-pill ${manhwaFilter === id ? 'shelf-pill--active' : ''}`}
+                onClick={() => {
+                  setManhwaFilter(id);
+                  setManhwaIdx(0);
+                }}
+              >
+                {label}
+              </button>
+            ))
+          ) : (
+            <>
+              {(
+                [
+                  ['all', `All (${GAMES_PLAYED.length})`],
+                  ['steam', 'Steam'],
+                  ['perfect', '★ 100% Perfect'],
+                  ['dark-pictures', 'Dark Pictures'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`shelf-pill ${gameFilter === id ? 'shelf-pill--active' : ''}`}
+                  onClick={() => {
+                    setGameFilter(id);
+                    setGameIdx(0);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+              <select
+                className="shelf-sort"
+                value={gameSort}
+                onChange={(e) => {
+                  setGameSort(e.target.value as GameSort);
+                  setGameIdx(0);
+                }}
+                aria-label="Sort games"
+              >
+                <option value="default">Sort: Featured</option>
+                <option value="hours">Sort: Most Hours</option>
+                <option value="ach">Sort: Achievement %</option>
+                <option value="az">Sort: A → Z</option>
+              </select>
+            </>
+          )}
+        </div>
+      </div>
+
+      {section === 'games' && (
+        <div className="steam-summary-bar">
+          <span>🎮 {steamSummary.steamCount} Steam Titles</span>
+          <span>⏱ {steamSummary.totalHours.toLocaleString()}+ hrs logged</span>
+          <span>🏆 {steamSummary.unlocked.toLocaleString()} achievements ({steamSummary.perfectCount} perfect)</span>
+        </div>
+      )}
 
       <div className="shelf-layout">
         {/* Multi-Row Vertical Wooden Bookshelf (zero horizontal scroll!) */}
         <div
+          ref={shelfWallRef}
           className="shelf-wall"
           role="listbox"
           aria-label={section === 'manhwa' ? 'Manhwa bookshelf' : 'Games bookshelf'}
@@ -261,6 +472,7 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
                       ref={pulled ? activeSpineRef : null}
                       type="button"
                       role="option"
+                      tabIndex={pulled ? 0 : -1}
                       aria-selected={pulled}
                       className={`${isManhwa ? 'book-spine' : 'game-case'} ${
                         pulled ? (isManhwa ? 'book-spine--pulled' : 'game-case--pulled') : ''
@@ -366,20 +578,18 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
                     type="button"
                     className="pixel-btn"
                     onClick={() =>
-                      setManhwaIdx(
-                        (i) => (i - 1 + MANHWA_COLLECTION.length) % MANHWA_COLLECTION.length
-                      )
+                      setManhwaIdx((i) => (i - 1 + Math.max(1, itemsLength)) % Math.max(1, itemsLength))
                     }
                   >
                     ◀ Prev
                   </button>
                   <span>
-                    {activeIdx + 1} / {itemsLength}
+                    {itemsLength > 0 ? activeIdx + 1 : 0} / {itemsLength}
                   </span>
                   <button
                     type="button"
                     className="pixel-btn"
-                    onClick={() => setManhwaIdx((i) => (i + 1) % MANHWA_COLLECTION.length)}
+                    onClick={() => setManhwaIdx((i) => (i + 1) % Math.max(1, itemsLength))}
                   >
                     Next ▶
                   </button>
@@ -478,18 +688,18 @@ export function BookshelfModal({ open, onClose }: BookshelfModalProps) {
                     type="button"
                     className="pixel-btn"
                     onClick={() =>
-                      setGameIdx((i) => (i - 1 + GAMES_PLAYED.length) % GAMES_PLAYED.length)
+                      setGameIdx((i) => (i - 1 + Math.max(1, itemsLength)) % Math.max(1, itemsLength))
                     }
                   >
                     ◀ Prev
                   </button>
                   <span>
-                    {activeIdx + 1} / {itemsLength}
+                    {itemsLength > 0 ? activeIdx + 1 : 0} / {itemsLength}
                   </span>
                   <button
                     type="button"
                     className="pixel-btn"
-                    onClick={() => setGameIdx((i) => (i + 1) % GAMES_PLAYED.length)}
+                    onClick={() => setGameIdx((i) => (i + 1) % Math.max(1, itemsLength))}
                   >
                     Next ▶
                   </button>

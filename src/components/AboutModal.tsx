@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PixelDialog } from './PixelDialog';
 import { useExternalLink } from './ExternalLinkProvider';
 import { PROFILE } from '../data/profile';
@@ -25,6 +25,13 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
   const configured = Boolean(CV_API_URL);
   const sending = status === 'sending';
 
+  useEffect(() => {
+    if (!open && status !== 'idle') {
+      setStatus('idle');
+      setStatusMsg('');
+    }
+  }, [open, status]);
+
   const resetStatus = () => {
     if (status !== 'idle') {
       setStatus('idle');
@@ -48,15 +55,25 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: clean, website: websiteRef.current?.value ?? '' }),
+        signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(12_000) : undefined,
       });
+      let serverError = '';
+      if (!res.ok) {
+        try {
+          const data = (await res.json()) as { error?: unknown };
+          if (typeof data?.error === 'string') serverError = data.error.toUpperCase();
+        } catch {
+          // ignore non-JSON error body
+        }
+      }
       if (res.status === 429) {
         setStatus('ratelimited');
-        setStatusMsg('TOO MANY REQUESTS — TRY AGAIN IN ABOUT AN HOUR.');
+        setStatusMsg(serverError || 'TOO MANY REQUESTS — TRY AGAIN IN ABOUT AN HOUR.');
         return;
       }
       if (!res.ok) {
         setStatus('error');
-        setStatusMsg('SOMETHING WENT WRONG — PLEASE TRY AGAIN.');
+        setStatusMsg(serverError || 'SOMETHING WENT WRONG — PLEASE TRY AGAIN.');
         return;
       }
       setStatus('success');
@@ -64,7 +81,7 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
       setEmail('');
     } catch {
       setStatus('error');
-      setStatusMsg('SOMETHING WENT WRONG — PLEASE TRY AGAIN.');
+      setStatusMsg('REQUEST TIMED OUT OR FAILED — PLEASE TRY AGAIN.');
     }
   };
 
