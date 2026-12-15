@@ -2496,3 +2496,532 @@ dialog.pixel-dialog::backdrop {
 .cv-request__note--error {
   color: var(--pixel-coral);
 }
+
+
+/* ============================================================================
+   Loading Screen, Pixel Shutter Exit & Cinematic Intro HUD Entrance
+   ============================================================================ */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.pw-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  font-family: var(--font-pixel);
+  user-select: none;
+  overflow: hidden;
+}
+
+.pw-shutter {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  background: #110f1b;
+  z-index: 1;
+  will-change: transform;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pw-shutter--top {
+  top: 0;
+  background: linear-gradient(180deg, #0d0b15 0%, #191629 100%);
+}
+
+.pw-shutter--bottom {
+  bottom: 0;
+  background: linear-gradient(0deg, #0d0b15 0%, #191629 100%);
+}
+
+.pw-loading__card {
+  position: relative;
+  z-index: 2;
+  width: min(460px, calc(100vw - 40px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  transition: opacity 180ms ease-out, transform 180ms ease-out;
+}
+
+.pw-loading__title {
+  margin: 0;
+  font-size: clamp(1.1rem, 3.6vw, 1.45rem);
+  letter-spacing: 0.16em;
+  color: var(--text-light);
+  text-shadow: 0 3px 0 #05040d, 0 0 18px rgba(60, 212, 232, 0.35);
+}
+
+.pw-loading__sub {
+  margin: 6px 0 22px;
+  font-size: 0.65rem;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.pw-loading__stage {
+  position: relative;
+  width: 100%;
+  height: 74px;
+  overflow: visible;
+}
+
+.pw-loading__sprite {
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: 64px;
+  height: 72px;
+  background-image: var(--boot-chase-sheet);
+  background-repeat: no-repeat;
+  background-size: 384px 144px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  will-change: transform;
+}
+
+.pw-loading__yato {
+  background-position: 0 0;
+  animation: pw-yato-run 360ms steps(5) infinite;
+}
+
+.pw-loading__yato--hop {
+  animation: none;
+  background-position: -320px 0;
+}
+
+.pw-loading__minchu {
+  background-position: 0 -72px;
+  animation: pw-minchu-trot 380ms steps(4) infinite;
+}
+
+.pw-loading__minchu--happy {
+  animation: pw-minchu-happy 220ms steps(2) infinite;
+}
+
+.pw-loading__heart {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.78rem;
+  color: #ff7ba9;
+  text-shadow: 0 2px 0 #1b0914;
+  animation: pw-heart-pop 240ms ease-out forwards;
+}
+
+.pw-loading__track {
+  position: relative;
+  width: 100%;
+  height: 18px;
+  background: #06132b;
+  border: 2px solid var(--jrpg-border);
+  box-shadow:
+    inset 0 0 0 2px var(--jrpg-border-inner),
+    0 4px 0 #05040d;
+  padding: 2px;
+  overflow: hidden;
+}
+
+.pw-loading__fill {
+  height: 100%;
+  width: 4%;
+  background: repeating-linear-gradient(90deg, #3cd4e8 0 10px, #2496b5 10px 12px);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28);
+  transition: background 140ms ease;
+}
+
+.pw-loading__fill--done {
+  background: repeating-linear-gradient(90deg, #7cf29c 0 10px, #47c673 10px 12px);
+}
+
+.pw-loading__status {
+  margin: 12px 0 3px;
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  color: var(--pixel-gold);
+}
+
+.pw-loading__meta {
+  margin: 0 0 18px;
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  letter-spacing: 0.06em;
+  color: rgba(158, 183, 219, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
+.pw-loading__skip {
+  min-height: 36px;
+  padding: 6px 14px;
+  background: rgba(6, 37, 87, 0.58);
+  border: 2px solid rgba(60, 212, 232, 0.5);
+  color: #cbe7ff;
+  font-family: var(--font-pixel);
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  opacity: 0.78;
+  transition: opacity 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.pw-loading__skip:hover,
+.pw-loading__skip:focus-visible {
+  opacity: 1;
+  border-color: var(--jrpg-border);
+  background: rgba(6, 37, 87, 0.88);
+  outline: none;
+}
+
+.pw-loading__skip:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+/* Pixel shutter exit (normal 100% completion) */
+.pw-loading--shutter-out {
+  pointer-events: none;
+}
+
+.pw-loading--shutter-out .pw-loading__card {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
+.pw-loading--shutter-out .pw-shutter--top {
+  box-shadow: 0 2px 0 var(--jrpg-border);
+  transform: translateY(-102%);
+}
+
+.pw-loading--shutter-out .pw-shutter--bottom {
+  box-shadow: 0 -2px 0 var(--jrpg-border);
+  transform: translateY(102%);
+}
+
+/* Fast fade exit (Skip or prefers-reduced-motion) */
+.pw-loading--fade-out {
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 240ms ease-out;
+}
+
+/* Non-blocking post-skip streaming pill */
+.pw-stream-pill {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(6, 30, 70, 0.9);
+  border: 2px solid var(--jrpg-border);
+  box-shadow: 0 3px 0 rgba(5, 4, 13, 0.7);
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  color: #cbe7ff;
+  pointer-events: none;
+}
+
+.pw-stream-pill__dot {
+  width: 7px;
+  height: 7px;
+  background: var(--pixel-gold);
+  animation: pw-dot-blink 700ms steps(2) infinite;
+}
+
+/* HUD & Dialogue entrance coordination during bootPhase */
+.app-shell--loading .hud-bar,
+.app-shell--loading .hud-bottom-dock {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.app-shell--loading .hud-bar {
+  transform: translate(-50%, -14px);
+}
+
+.app-shell--loading .hud-bottom-dock {
+  transform: translateY(16px);
+}
+
+.app-shell--intro .hud-bar,
+.app-shell--playing .hud-bar {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1) 240ms, opacity 260ms ease-out 240ms;
+}
+
+.app-shell--intro .hud-bottom-dock,
+.app-shell--playing .hud-bottom-dock {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1) 240ms, opacity 260ms ease-out 240ms;
+}
+
+@keyframes pw-yato-run {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -320px 0;
+  }
+}
+
+@keyframes pw-minchu-trot {
+  from {
+    background-position: 0 -72px;
+  }
+  to {
+    background-position: -256px -72px;
+  }
+}
+
+@keyframes pw-minchu-happy {
+  from {
+    background-position: -256px -72px;
+  }
+  to {
+    background-position: -384px -72px;
+  }
+}
+
+@keyframes pw-heart-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -6px);
+  }
+}
+
+@keyframes pw-dot-blink {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (max-width: 480px) {
+  .pw-loading__skip {
+    min-height: 44px;
+    padding: 10px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pw-loading__yato,
+  .pw-loading__minchu,
+  .pw-loading__minchu--happy,
+  .pw-loading__heart,
+  .pw-stream-pill__dot {
+    animation: none;
+  }
+
+  .pw-shutter,
+  .pw-loading__card,
+  .app-shell--intro .hud-bar,
+  .app-shell--playing .hud-bar,
+  .app-shell--intro .hud-bottom-dock,
+  .app-shell--playing .hud-bottom-dock {
+    transition: opacity 180ms ease-out;
+  }
+
+  .app-shell--loading .hud-bar {
+    transform: translateX(-50%);
+  }
+
+  .app-shell--loading .hud-bottom-dock {
+    transform: none;
+  }
+}
+
+
+/* ============================================================================
+   Cross-Device & Orientation Responsiveness (100dvh, Safe Areas, Landscape)
+   ============================================================================ */
+
+html,
+body,
+#root {
+  height: 100%;
+  height: 100dvh;
+}
+
+.hud-bar {
+  top: max(8px, env(safe-area-inset-top));
+  width: min(1020px, calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+}
+
+.hud-bottom-dock {
+  bottom: max(10px, env(safe-area-inset-bottom));
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+.pixel-dialog {
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
+/* Portrait phone polish (<= 520px width) */
+@media (max-width: 520px) {
+  .hud-bar {
+    top: max(6px, env(safe-area-inset-top));
+    gap: 4px;
+    padding: 4px 6px;
+  }
+
+  .hud-bar__title {
+    font-size: 0.64rem;
+  }
+
+  .hud-bar__btn {
+    font-size: 0.52rem;
+    padding: 4px 5px;
+    min-height: 28px;
+  }
+
+  .hud-bottom-dock {
+    bottom: max(6px, env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+
+  .touch-controls {
+    padding: 0 12px;
+  }
+
+  .touch-stick {
+    width: 84px;
+    height: 84px;
+  }
+
+  .touch-stick__knob {
+    width: 34px;
+    height: 34px;
+  }
+
+  .touch-interact-btn {
+    min-width: 60px;
+    min-height: 60px;
+    padding: 6px 10px;
+  }
+
+  .dialogue-box--slim {
+    min-height: 38px;
+    padding: 5px 8px;
+    gap: 8px;
+  }
+
+  .dialogue-box--slim .dialogue-box__right {
+    grid-column: auto;
+    justify-content: flex-end;
+  }
+
+  .dialogue-box__text {
+    font-size: 0.98rem;
+    line-height: 1.14;
+  }
+}
+
+/* Short-height / Phone Landscape polish (e.g., 667x375, 844x390, 915x412) */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud-bar {
+    top: max(4px, env(safe-area-inset-top));
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 3px 8px;
+    gap: 6px;
+  }
+
+  .hud-bar__zone {
+    display: none;
+  }
+
+  .hud-bar__title {
+    font-size: 0.6rem;
+  }
+
+  .hud-bar__nav {
+    flex-wrap: nowrap;
+    gap: 3px;
+  }
+
+  .hud-bar__btn {
+    font-size: 0.5rem;
+    padding: 3px 6px;
+  }
+
+  .hud-bottom-dock {
+    bottom: max(4px, env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+
+  .touch-controls {
+    padding: 0 max(14px, env(safe-area-inset-left));
+  }
+
+  .touch-stick {
+    width: 74px;
+    height: 74px;
+  }
+
+  .touch-stick__knob {
+    width: 30px;
+    height: 30px;
+  }
+
+  .touch-interact-btn {
+    min-width: 54px;
+    min-height: 54px;
+    padding: 4px 8px;
+  }
+
+  .touch-interact-btn__key {
+    font-size: 0.85rem;
+  }
+
+  .dialogue-box--slim {
+    min-height: 32px;
+    padding: 4px 9px;
+  }
+
+  .dialogue-box--active {
+    min-height: 54px;
+    padding: 5px 9px;
+  }
+
+  .dialogue-box__text {
+    font-size: 0.98rem;
+    line-height: 1.1;
+  }
+
+  .pixel-dialog {
+    max-height: calc(100dvh - 12px);
+  }
+
+  .pixel-dialog__header {
+    padding: 6px 10px;
+  }
+
+  .pixel-dialog__body {
+    padding: 8px 10px;
+  }
+}

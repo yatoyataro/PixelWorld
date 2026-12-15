@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>PixelWorld</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png" />
@@ -14,11 +14,168 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&family=VT323&display=swap"
-      rel="stylesheet"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&family=VT323&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <style id="boot-splash-css">
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: #110f1b;
+        color: #f2f6ff;
+        overflow: hidden;
+      }
+      .pw-boot {
+        position: fixed;
+        inset: 0;
+        z-index: 120;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: radial-gradient(circle at 50% 42%, #1d1a2e 0%, #0d0b15 100%);
+        font-family: 'Silkscreen', 'Press Start 2P', ui-monospace, monospace;
+        -webkit-font-smoothing: none;
+        user-select: none;
+      }
+      .pw-boot__card {
+        width: min(460px, calc(100vw - 40px));
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+      }
+      .pw-boot__title {
+        margin: 0;
+        font-size: clamp(1.1rem, 3.6vw, 1.45rem);
+        letter-spacing: 0.16em;
+        color: #f2f6ff;
+        text-shadow: 0 3px 0 #05040d, 0 0 18px rgba(60, 212, 232, 0.35);
+      }
+      .pw-boot__sub {
+        margin: 6px 0 22px;
+        font-size: 0.65rem;
+        letter-spacing: 0.12em;
+        color: #9eb7db;
+        text-transform: uppercase;
+      }
+      .pw-boot__stage {
+        position: relative;
+        width: 100%;
+        height: 74px;
+        overflow: visible;
+      }
+      .pw-boot__sprite {
+        position: absolute;
+        bottom: -2px;
+        width: 64px;
+        height: 72px;
+        background-image: var(--boot-chase-sheet);
+        background-repeat: no-repeat;
+        background-size: 384px 144px;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        will-change: transform;
+      }
+      .pw-boot__yato {
+        background-position: 0 0;
+        animation: pw-yato-run 360ms steps(5) infinite;
+      }
+      .pw-boot__minchu {
+        background-position: 0 -72px;
+        animation: pw-minchu-trot 380ms steps(4) infinite;
+      }
+      .pw-boot__track {
+        position: relative;
+        width: 100%;
+        height: 18px;
+        background: #06132b;
+        border: 2px solid #3cd4e8;
+        box-shadow: inset 0 0 0 2px #1b5c9e, 0 4px 0 #05040d;
+        padding: 2px;
+        overflow: hidden;
+      }
+      .pw-boot__fill {
+        height: 100%;
+        width: 4%;
+        background: repeating-linear-gradient(90deg, #3cd4e8 0 10px, #2496b5 10px 12px);
+      }
+      .pw-boot__status {
+        margin: 12px 0 3px;
+        font-size: 0.62rem;
+        letter-spacing: 0.08em;
+        color: #f5c84c;
+      }
+      .pw-boot__meta {
+        margin: 0 0 18px;
+        font-family: 'VT323', ui-monospace, monospace;
+        font-size: 1.05rem;
+        letter-spacing: 0.06em;
+        color: rgba(158, 183, 219, 0.88);
+      }
+      .pw-boot__skip {
+        min-height: 36px;
+        padding: 6px 14px;
+        background: rgba(6, 37, 87, 0.55);
+        border: 2px solid rgba(60, 212, 232, 0.5);
+        color: #cbe7ff;
+        font-family: inherit;
+        font-size: 0.58rem;
+        letter-spacing: 0.08em;
+        cursor: pointer;
+        opacity: 0.78;
+      }
+      .pw-boot__skip:hover { opacity: 1; border-color: #3cd4e8; }
+      @keyframes pw-yato-run {
+        from { background-position: 0 0; }
+        to { background-position: -320px 0; }
+      }
+      @keyframes pw-minchu-trot {
+        from { background-position: 0 -72px; }
+        to { background-position: -256px -72px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .pw-boot__yato, .pw-boot__minchu { animation: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-splash" class="pw-boot" role="status" aria-live="polite">
+      <div class="pw-boot__card">
+        <h1 class="pw-boot__title">PIXELWORLD</h1>
+        <p class="pw-boot__sub">Yato's Room · Pampanga</p>
+        <div class="pw-boot__stage" aria-hidden="true">
+          <div class="pw-boot__sprite pw-boot__yato" style="transform:translate3d(-4px,0,0)"></div>
+          <div class="pw-boot__sprite pw-boot__minchu" style="transform:translate3d(46px,0,0)"></div>
+        </div>
+        <div class="pw-boot__track"><div class="pw-boot__fill"></div></div>
+        <p class="pw-boot__status">Assets loading...</p>
+        <p class="pw-boot__meta">Initializing room engine...</p>
+        <button id="boot-skip-btn" type="button" class="pw-boot__skip">Skip Loading →</button>
+      </div>
+    </div>
+    <script>
+      window.__PIXEL_BOOT__ = { startTime: performance.now(), skipRequested: false };
+      (function () {
+        var btn = document.getElementById('boot-skip-btn');
+        if (!btn) return;
+        btn.addEventListener('click', function () {
+          window.__PIXEL_BOOT__.skipRequested = true;
+          btn.textContent = 'Starting room...';
+          btn.disabled = true;
+        });
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -53,7 +53,23 @@ const ATLAS_URL = './assets/sprites/characters/player-atlas.json';
 const SHEET_URL = './assets/sprites/characters/player-sheet.png';
 
 let atlasPromise: Promise<PlayerAtlas> | null = null;
+let cachedAtlas: PlayerAtlas | null = null;
 let sheetImagePromise: Promise<HTMLImageElement> | null = null;
+
+/** Seeds the atlas cache directly from AssetPreloader to avoid a second fetch. */
+export function seedPlayerAtlas(atlas: PlayerAtlas): void {
+  cachedAtlas = atlas;
+  atlasPromise = Promise.resolve(atlas);
+}
+
+/** Seeds the decoded player-sheet Image directly from AssetPreloader. */
+export function seedPlayerSheetImage(img: HTMLImageElement): void {
+  sheetImagePromise = Promise.resolve(img);
+}
+
+export function getCachedPlayerAtlas(): PlayerAtlas | null {
+  return cachedAtlas;
+}
 
 export function loadPlayerAtlas(): Promise<PlayerAtlas> {
   if (!atlasPromise) {
@@ -61,6 +77,10 @@ export function loadPlayerAtlas(): Promise<PlayerAtlas> {
       .then((res) => {
         if (!res.ok) throw new Error(`Failed to load ${ATLAS_URL}: HTTP ${res.status}`);
         return res.json() as Promise<PlayerAtlas>;
+      })
+      .then((atlas) => {
+        cachedAtlas = atlas;
+        return atlas;
       })
       .catch((err) => {
         // Don't cache rejections — a later call may retry (e.g. transient 404 during deploy).

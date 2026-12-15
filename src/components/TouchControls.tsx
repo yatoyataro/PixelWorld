@@ -25,11 +25,17 @@ export function TouchControls({
   const activePointerId = useRef<number | null>(null);
 
   useEffect(() => {
-    const mq = window.matchMedia('(pointer: coarse)');
-    const update = () => setIsTouchDevice(mq.matches);
+    const mqCoarse = window.matchMedia('(pointer: coarse)');
+    const mqNoHover = window.matchMedia('(hover: none)');
+    const update = () =>
+      setIsTouchDevice(mqCoarse.matches || (mqNoHover.matches && navigator.maxTouchPoints > 0));
     update();
-    mq.addEventListener('change', update);
-    return () => mq.removeEventListener('change', update);
+    mqCoarse.addEventListener('change', update);
+    mqNoHover.addEventListener('change', update);
+    return () => {
+      mqCoarse.removeEventListener('change', update);
+      mqNoHover.removeEventListener('change', update);
+    };
   }, []);
 
   useEffect(() => {
@@ -46,17 +52,18 @@ export function TouchControls({
     const el = baseRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
+    const maxRadius = Math.max(22, Math.min(MAX_RADIUS, rect.width * 0.34));
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const dx = clientX - cx;
     const dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
-    const clamped = Math.min(dist, MAX_RADIUS);
+    const clamped = Math.min(dist, maxRadius);
     const angle = Math.atan2(dy, dx);
     const kx = dist > 0 ? Math.cos(angle) * clamped : 0;
     const ky = dist > 0 ? Math.sin(angle) * clamped : 0;
     setKnob({ x: kx, y: ky });
-    onStickChange(kx / MAX_RADIUS, ky / MAX_RADIUS);
+    onStickChange(kx / maxRadius, ky / maxRadius);
   };
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {

@@ -105,7 +105,7 @@ export function PixelDialog({
           </form>
         </div>
       </div>
-      <div className="pixel-dialog__body">{children}</div>
+      <div className="pixel-dialog__body">{open ? children : null}</div>
     </dialog>
   );
 }

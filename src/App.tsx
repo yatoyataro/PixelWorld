@@ -1,19 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { ModalType } from './data/zones';
 import type { PortraitMood } from './world/playerAtlas';
+import type { PixelWorldEngine } from './world/PixelWorldEngine';
+import { startZonePreload, type PreloadHandle } from './world/assetPreloader';
 import { PROJECTS } from './data/projects';
 import { PROFILE } from './data/profile';
 import { BEDROOM_ZONE } from './world/zones/bedroomZone';
-import { PixelWorldEngine } from './world/PixelWorldEngine';
 import { ExternalLinkProvider } from './components/ExternalLinkProvider';
 import { HudBar } from './components/HudBar';
 import { DEFAULT_HELPER_TEXT, DialogueBox } from './components/DialogueBox';
 import { TouchControls } from './components/TouchControls';
-import { TerminalModal } from './components/TerminalModal';
-import { FilingCabinetModal } from './components/FilingCabinetModal';
-import { BookshelfModal } from './components/BookshelfModal';
-import { AboutModal } from './components/AboutModal';
-import { CertificationsModal } from './components/CertificationsModal';
+import { LoadingScreen } from './components/LoadingScreen';
+
+const TerminalModal = lazy(() =>
+  import('./components/TerminalModal').then((m) => ({ default: m.TerminalModal }))
+);
+const FilingCabinetModal = lazy(() =>
+  import('./components/FilingCabinetModal').then((m) => ({ default: m.FilingCabinetModal }))
+);
+const BookshelfModal = lazy(() =>
+  import('./components/BookshelfModal').then((m) => ({ default: m.BookshelfModal }))
+);
+const AboutModal = lazy(() =>
+  import('./components/AboutModal').then((m) => ({ default: m.AboutModal }))
+);
+const CertificationsModal = lazy(() =>
+  import('./components/CertificationsModal').then((m) => ({ default: m.CertificationsModal }))
+);
 
 interface TemporaryDialogue {
   speaker: string;
@@ -21,6 +34,8 @@ interface TemporaryDialogue {
   isCat: boolean;
   mood: PortraitMood;
 }
+
+type BootPhase = 'loading' | 'intro' | 'playing';
 
 // Example slugs in ambient chatter derive from the data modules (same audit-M4
 // class as the terminal copy) so they can't drift from real ids.
@@ -74,8 +89,18 @@ export function App() {
   const engineRef = useRef<PixelWorldEngine | null>(null);
   const clearTimerRef = useRef<number | null>(null);
   const chatterIdxRef = useRef(0);
+  const pendingIntroRef = useRef<{ fast: boolean; reducedMotion: boolean } | null>(null);
 
+  const [preloader, setPreloader] = useState<PreloadHandle | null>(null);
+  const [bootPhase, setBootPhase] = useState<BootPhase>('loading');
   const [activeModal, setActiveModal] = useState<ModalType | null>(null);
+  const [mountedModals, setMountedModals] = useState<Record<ModalType, boolean>>({
+    terminal: false,
+    projects: false,
+    hobbies: false,
+    about: false,
+    certifications: false,
+  });
   const [cabinetProjectId, setCabinetProjectId] = useState<string | null>(null);
   const [nearbyTarget, setNearbyTarget] = useState<{
     id: string;
@@ -84,6 +109,13 @@ export function App() {
   } | null>(null);
   const [tempDialogue, setTempDialogue] = useState<TemporaryDialogue | null>(null);
   const [dialogueMinimized, setDialogueMinimized] = useState(false);
+
+  const openModal = useCallback((modal: ModalType | null) => {
+    if (modal) {
+      setMountedModals((prev) => (prev[modal] ? prev : { ...prev, [modal]: true }));
+    }
+    setActiveModal(modal);
+  }, []);
 
   // Block stray right-click/middle-click on the canvas and game chrome while
   // preserving native right-click copy/paste inside editable inputs & readable
@@ -131,49 +163,107 @@ export function App() {
     []
   );
 
+  const runEngineIntro = useCallback(
+    (engine: PixelWorldEngine, opts: { fast: boolean; reducedMotion: boolean }) => {
+      engine.playIntro({
+        fast: opts.fast,
+        reducedMotion: opts.reducedMotion,
+        onComplete: () => setBootPhase('playing'),
+      });
+    },
+    []
+  );
+
+  const handleBeginIntro = useCallback(
+    (opts: { fast: boolean; reducedMotion: boolean }) => {
+      setBootPhase('intro');
+      const engine = engineRef.current;
+      if (engine) {
+        runEngineIntro(engine, opts);
+      } else {
+        pendingIntroRef.current = opts;
+      }
+    },
+    [runEngineIntro]
+  );
+
+  const handleOverlayGone = useCallback(() => {
+    // Safety net: if intro already snapped (fast/reduced), ensure playing state
+    if (pendingIntroRef.current === null && engineRef.current === null) {
+      setBootPhase('playing');
+    }
+  }, []);
+
+  // Preload critical room assets in parallel with dynamically importing Three.js,
+  // warm GPU shaders/textures behind the loading curtain, then play the intro.
   useEffect(() => {
     const container = stageRef.current;
     if (!container) return;
 
-    const engine = new PixelWorldEngine(
-      container,
-      {
-        onOpenModal: (modal) => {
-          setCabinetProjectId(null);
-          setActiveModal(modal);
-        },
-        onDialogue: (speaker, text, isCat = false, mood = 'neutral') =>
-          showTempDialogue(speaker, text, isCat, mood),
-        onActiveTargetChange: (target) => setNearbyTarget(target),
-        onPlayerWalkedAway: () => clearTempDialogue(),
-      },
-      BEDROOM_ZONE
-    );
-    engineRef.current = engine;
+    let cancelled = false;
+    const handle = startZonePreload(BEDROOM_ZONE);
+    setPreloader(handle);
+
+    handle.engineReady
+      .then(({ PixelWorldEngine: EngineCtor }) => {
+        if (cancelled) return;
+        const engine = new EngineCtor(
+          container,
+          {
+            onOpenModal: (modal) => {
+              setCabinetProjectId(null);
+              openModal(modal);
+            },
+            onDialogue: (speaker, text, isCat = false, mood = 'neutral') =>
+              showTempDialogue(speaker, text, isCat, mood),
+            onActiveTargetChange: (target) => setNearbyTarget(target),
+            onPlayerWalkedAway: () => clearTempDialogue(),
+          },
+          BEDROOM_ZONE,
+          { startInIntro: true }
+        );
+        engineRef.current = engine;
+
+        if (pendingIntroRef.current) {
+          const pending = pendingIntroRef.current;
+          pendingIntroRef.current = null;
+          runEngineIntro(engine, pending);
+        }
+
+        handle.assetsReady.then(() => {
+          if (cancelled) return;
+          engine.warmUpGpu();
+          handle.markGpuWarmed();
+        });
+      })
+      .catch((err) => {
+        console.error('[App] Failed to load PixelWorldEngine:', err);
+      });
 
     return () => {
+      cancelled = true;
+      handle.dispose();
       if (clearTimerRef.current !== null) {
         window.clearTimeout(clearTimerRef.current);
       }
-      engine.dispose();
+      engineRef.current?.dispose();
       engineRef.current = null;
     };
-  }, [showTempDialogue, clearTempDialogue]);
+  }, [showTempDialogue, clearTempDialogue, openModal, runEngineIntro]);
 
   useEffect(() => {
     engineRef.current?.setPaused(activeModal !== null);
   }, [activeModal]);
 
-  // Subtle ambient idle chatter every 26–38 seconds while roaming with no modal open
+  // Subtle ambient idle chatter every 26–38 seconds while roaming (starts only after intro completes)
   useEffect(() => {
-    if (activeModal !== null) return;
+    if (bootPhase !== 'playing' || activeModal !== null) return;
     let timerId: number | null = null;
     const scheduleNext = () => {
       const delayMs = 26000 + Math.floor(Math.random() * 12000);
       timerId = window.setTimeout(() => {
         const line = AMBIENT_CHATTER[chatterIdxRef.current % AMBIENT_CHATTER.length];
         chatterIdxRef.current += 1;
-        // Skip chatter if another temporary dialogue is already active.
         if (clearTimerRef.current === null) {
           showTempDialogue(line.speaker, line.text, line.isCat, line.mood);
         }
@@ -184,7 +274,7 @@ export function App() {
     return () => {
       if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [activeModal, showTempDialogue]);
+  }, [bootPhase, activeModal, showTempDialogue]);
 
   const handleCloseModal = useCallback(() => {
     setActiveModal(null);
@@ -195,12 +285,12 @@ export function App() {
   const handleSelectNav = useCallback(
     (modal: ModalType | null) => {
       setCabinetProjectId(null);
-      setActiveModal(modal);
+      openModal(modal);
       if (modal === null) {
         clearTempDialogue();
       }
     },
-    [clearTempDialogue]
+    [clearTempDialogue, openModal]
   );
 
   const handleInteractNearby = useCallback(() => {
@@ -212,14 +302,25 @@ export function App() {
     engineRef.current?.setVirtualStick(x, y);
   }, []);
 
-  const handleOpenProjectInCabinet = useCallback((projectId: string) => {
-    setCabinetProjectId(projectId);
-    setActiveModal('projects');
-  }, []);
+  const handleOpenProjectInCabinet = useCallback(
+    (projectId: string) => {
+      setCabinetProjectId(projectId);
+      openModal('projects');
+    },
+    [openModal]
+  );
 
   return (
     <ExternalLinkProvider>
-      <div className="app-shell">
+      <div className={`app-shell app-shell--${bootPhase}`}>
+        {preloader && (
+          <LoadingScreen
+            preloader={preloader}
+            onBeginIntro={handleBeginIntro}
+            onOverlayGone={handleOverlayGone}
+          />
+        )}
+
         <HudBar
           activeModal={activeModal}
           onSelectNav={handleSelectNav}
@@ -232,7 +333,7 @@ export function App() {
 
         <div className="hud-bottom-dock">
           <TouchControls
-            visible={activeModal === null}
+            visible={bootPhase === 'playing' && activeModal === null}
             nearbyHint={nearbyTarget?.actionHint ?? null}
             onStickChange={handleStickChange}
             onInteract={() => engineRef.current?.triggerActiveInteract()}
@@ -252,19 +353,34 @@ export function App() {
           />
         </div>
 
-        <TerminalModal
-          open={activeModal === 'terminal'}
-          onClose={handleCloseModal}
-          onOpenProjectInCabinet={handleOpenProjectInCabinet}
-        />
-        <FilingCabinetModal
-          open={activeModal === 'projects'}
-          initialProjectId={cabinetProjectId}
-          onClose={handleCloseModal}
-        />
-        <BookshelfModal open={activeModal === 'hobbies'} onClose={handleCloseModal} />
-        <AboutModal open={activeModal === 'about'} onClose={handleCloseModal} />
-        <CertificationsModal open={activeModal === 'certifications'} onClose={handleCloseModal} />
+        <Suspense fallback={null}>
+          {mountedModals.terminal && (
+            <TerminalModal
+              open={activeModal === 'terminal'}
+              onClose={handleCloseModal}
+              onOpenProjectInCabinet={handleOpenProjectInCabinet}
+            />
+          )}
+          {mountedModals.projects && (
+            <FilingCabinetModal
+              open={activeModal === 'projects'}
+              initialProjectId={cabinetProjectId}
+              onClose={handleCloseModal}
+            />
+          )}
+          {mountedModals.hobbies && (
+            <BookshelfModal open={activeModal === 'hobbies'} onClose={handleCloseModal} />
+          )}
+          {mountedModals.about && (
+            <AboutModal open={activeModal === 'about'} onClose={handleCloseModal} />
+          )}
+          {mountedModals.certifications && (
+            <CertificationsModal
+              open={activeModal === 'certifications'}
+              onClose={handleCloseModal}
+            />
+          )}
+        </Suspense>
       </div>
     </ExternalLinkProvider>
   );

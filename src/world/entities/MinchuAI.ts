@@ -1,6 +1,13 @@
 import * as THREE from 'three';
-import { SpriteSheetAnimator, loadPixelTexture } from '../pixelTexture';
+import {
+  SpriteSheetAnimator,
+  loadPixelTexture,
+  isPixelTextureReady,
+  onPixelTextureReady,
+} from '../pixelTexture';
 import { PPU } from '../../data/zones';
+
+const MINCHU_SHEET_URL = './assets/sprites/minchu/minchu-sheet.png';
 
 export type MinchuState =
   | 'IDLE'
@@ -148,6 +155,7 @@ export class MinchuAI {
   readonly mesh: THREE.Mesh;
   private readonly shadow: THREE.Mesh;
   private readonly animator: SpriteSheetAnimator;
+  private unsubSheetReady?: () => void;
 
   // Asleep at her favorite armchair corner on load — a real cat at rest.
   x = 2.0;
@@ -186,7 +194,7 @@ export class MinchuAI {
     // napping never accidentally loops a stretch (frames measured: curled
     // content height 89-97px vs stretch 115-158px).
     this.animator = new SpriteSheetAnimator(
-      './assets/sprites/minchu/minchu-sheet.png',
+      MINCHU_SHEET_URL,
       8,
       6,
       {
@@ -223,6 +231,12 @@ export class MinchuAI {
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.position.set(0, h / 2 - MINCHU_PAW_MARGIN_PX / PPU, 0);
     this.mesh.userData = { interactableId: 'minchu' };
+    this.mesh.visible = isPixelTextureReady(MINCHU_SHEET_URL);
+    if (!this.mesh.visible) {
+      this.unsubSheetReady = onPixelTextureReady(MINCHU_SHEET_URL, () => {
+        this.mesh.visible = true;
+      });
+    }
 
     const shadowTex = loadPixelTexture('./assets/sprites/ui/shadow-ellipse.png');
     // Scaled to the Cairo cat's standing footprint (~1.2 world units wide).
@@ -476,6 +490,8 @@ export class MinchuAI {
    * cached shadow-ellipse original stays alive.
    */
   dispose() {
+    this.unsubSheetReady?.();
+    this.unsubSheetReady = undefined;
     this.animator.dispose();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();

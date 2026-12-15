@@ -122,6 +122,7 @@ expectDims('sprites/props/filing-cabinet-empty1.png', 20, 42);
 expectDims('sprites/props/filing-cabinet-empty2.png', 20, 42);
 expectDims('sprites/ui/interact-badge.png', 15, 14);
 expectDims('sprites/ui/shadow-ellipse.png', 24, 8);
+expectDims('sprites/ui/loading-chase.png', 192, 72);
 expectDims('sprites/props/wall-portrait-frame.png', 66, 78);
 expectDims('sprites/minchu/minchu-sheet.png', 1536, 1344);
 expectDims('sprites/props/koorui-monitor-sheet.png', 138, 34);
@@ -132,5 +133,5 @@ expectDims('sprites/props/stand-fan-sheet.png', 72, 48);
 expectDims('ui/desktop-wallpaper.png', 320, 180);
 
 console.log(
-  `[verify-assets] PASS: ${assetPaths.size} assets (${pngCount} PNG, ${jpgCount} JPEG, ${webpCount} WebP, ${jsonCount} JSON) · player-sheet ${nativeW}x${nativeH} intact · 13 critical sprite dims verified · 0 unguarded external links.`
+  `[verify-assets] PASS: ${assetPaths.size} assets (${pngCount} PNG, ${jpgCount} JPEG, ${webpCount} WebP, ${jsonCount} JSON) · player-sheet ${nativeW}x${nativeH} intact · 14 critical sprite dims verified · 0 unguarded external links.`
 );

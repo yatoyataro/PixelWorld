@@ -1,13 +1,24 @@
 import * as THREE from 'three';
 
-const textureCache = new Map<string, THREE.Texture>();
-const loader = new THREE.TextureLoader();
+const baseTextureCache = new Map<string, THREE.Texture>();
+const clonesByUrl = new Map<string, Set<THREE.Texture>>();
+const readyUrls = new Set<string>();
+const inflightUrls = new Set<string>();
+const readyListeners = new Map<string, Set<() => void>>();
+
+/**
+ * Marks a URL as already being fetched externally (e.g. AssetPreloader stream)
+ * so loadPixelTexture() waits for primePixelTexture() instead of firing a duplicate fetch.
+ */
+export function markPixelTextureInflight(url: string): void {
+  if (!readyUrls.has(url)) {
+    inflightUrls.add(url);
+  }
+}
 
 /**
  * Classic dev-art convention: a loud magenta/black checker so missing assets
- * are instantly visible instead of failing silently. Returned as a canvas so
- * callers can attach it to an existing texture (pixelTexture) or wrap it in a
- * CanvasTexture (entity fallbacks).
+ * are instantly visible instead of failing silently.
  */
 export function createMissingTextureCanvas(size = 8): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -26,51 +37,165 @@ export function createMissingTextureCanvas(size = 8): HTMLCanvasElement {
   return canvas;
 }
 
+function notifyReady(url: string) {
+  readyUrls.add(url);
+  const listeners = readyListeners.get(url);
+  if (!listeners) return;
+  readyListeners.delete(url);
+  for (const cb of listeners) {
+    try {
+      cb();
+    } catch {
+      // keep notifying other listeners
+    }
+  }
+}
+
+export function isPixelTextureReady(url: string): boolean {
+  return readyUrls.has(url);
+}
+
+/**
+ * Invokes `cb` immediately if `url` is already decoded/primed, or once when it finishes.
+ * Returns an unsubscribe function.
+ */
+export function onPixelTextureReady(url: string, cb: () => void): () => void {
+  if (readyUrls.has(url)) {
+    cb();
+    return () => {};
+  }
+  let set = readyListeners.get(url);
+  if (!set) {
+    set = new Set();
+    readyListeners.set(url, set);
+  }
+  set.add(cb);
+  return () => {
+    set?.delete(cb);
+    if (set && set.size === 0) readyListeners.delete(url);
+  };
+}
+
+function applyImageToBase(url: string, img: HTMLImageElement | HTMLCanvasElement): THREE.Texture {
+  let base = baseTextureCache.get(url);
+  if (!base) {
+    base = new THREE.Texture(img);
+    base.magFilter = THREE.NearestFilter;
+    base.minFilter = THREE.NearestFilter;
+    base.generateMipmaps = false;
+    base.colorSpace = THREE.SRGBColorSpace;
+    base.wrapS = THREE.ClampToEdgeWrapping;
+    base.wrapT = THREE.ClampToEdgeWrapping;
+    base.needsUpdate = true;
+    baseTextureCache.set(url, base);
+  } else {
+    base.image = img;
+    base.source.needsUpdate = true;
+    base.needsUpdate = true;
+    const clones = clonesByUrl.get(url);
+    if (clones) {
+      for (const c of clones) {
+        c.image = img;
+        c.needsUpdate = true;
+      }
+    }
+  }
+  inflightUrls.delete(url);
+  notifyReady(url);
+  return base;
+}
+
+/**
+ * Seeds the shared texture cache with an already-decoded image from AssetPreloader
+ * so Three.js never issues a duplicate network request or decode.
+ */
+export function primePixelTexture(
+  url: string,
+  img: HTMLImageElement | HTMLCanvasElement
+): THREE.Texture {
+  return applyImageToBase(url, img);
+}
+
 /**
  * Disposes a texture's GPU upload unless it is one of the module-cache
- * originals. Cache entries are intentionally immortal (cheap, shared across
- * engine rebuilds), but clones and per-call repeat-variant textures are owned
- * by their creator and must be released on teardown.
+ * originals. Clones and per-call repeat/smooth variants are owned by their
+ * creator and released on teardown.
  */
 export function disposeUnmanagedTexture(tex: THREE.Texture | null | undefined): void {
   if (!tex) return;
-  for (const cached of textureCache.values()) {
+  for (const cached of baseTextureCache.values()) {
     if (cached === tex) return;
+  }
+  for (const [url, set] of clonesByUrl.entries()) {
+    if (set.delete(tex) && set.size === 0) {
+      clonesByUrl.delete(url);
+    }
   }
   tex.dispose();
 }
 
+function ensureBaseTexture(url: string): THREE.Texture {
+  let base = baseTextureCache.get(url);
+  if (!base) {
+    // Leave image undefined until real image decodes so WebGL2 never allocates
+    // an immutable 1x1 texStorage2D surface; callers hide meshes via
+    // isPixelTextureReady/onPixelTextureReady until ready.
+    base = new THREE.Texture();
+    base.magFilter = THREE.NearestFilter;
+    base.minFilter = THREE.NearestFilter;
+    base.generateMipmaps = false;
+    base.colorSpace = THREE.SRGBColorSpace;
+    base.wrapS = THREE.ClampToEdgeWrapping;
+    base.wrapT = THREE.ClampToEdgeWrapping;
+    baseTextureCache.set(url, base);
+  }
+
+  if (!readyUrls.has(url) && !inflightUrls.has(url)) {
+    inflightUrls.add(url);
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      // Preloader may have primed this URL while this Image was in flight.
+      if (!readyUrls.has(url)) {
+        applyImageToBase(url, img);
+      } else {
+        inflightUrls.delete(url);
+      }
+    };
+    img.onerror = (err) => {
+      inflightUrls.delete(url);
+      if (readyUrls.has(url)) return;
+      console.error(
+        `[pixelTexture] Failed to load texture "${url}" — showing missing-texture fallback.`,
+        err
+      );
+      applyImageToBase(url, createMissingTextureCanvas());
+    };
+    img.src = url;
+  }
+
+  return base;
+}
+
 /**
- * Loads a texture. Default is strict crisp pixel-art enforcement:
- * NearestFilter on min/mag, zero mipmaps, sRGB color space. Pass
- * `smooth: true` for high-resolution anti-aliased art (e.g. the Cairo cat
- * atlas): linear filtering with mipmaps so it stays clean when the GPU
- * minifies it on small/portrait viewports. All other assets keep pixel-crisp
- * sampling.
+ * Loads a texture from the unified base cache (zero duplicate fetches across
+ * repeated, cloned, or smooth variants). Default is strict crisp pixel-art
+ * sampling (NearestFilter, zero mipmaps, sRGB). Pass `smooth: true` for
+ * high-resolution anti-aliased art (e.g. Minchu's Cairo atlas).
  */
 export function loadPixelTexture(
   url: string,
   options?: { repeatX?: number; repeatY?: number; clone?: boolean; smooth?: boolean }
 ): THREE.Texture {
-  const isDefaultLoad =
-    !options?.clone && !options?.repeatX && !options?.repeatY && !options?.smooth;
-  const existing = textureCache.get(url);
-  if (existing && isDefaultLoad) {
-    return existing;
+  const base = ensureBaseTexture(url);
+  const needsVariant = Boolean(
+    options?.clone || options?.repeatX || options?.repeatY || options?.smooth
+  );
+  if (!needsVariant) {
+    return base;
   }
 
-  const onTextureError = (err: unknown) => {
-    // Surface 404s/decode failures loudly and paint the failed texture magenta
-    // (in place — every material already referencing it lights up too).
-    console.error(
-      `[pixelTexture] Failed to load texture "${url}" — showing missing-texture fallback.`,
-      err
-    );
-    tex.image = createMissingTextureCanvas();
-    tex.needsUpdate = true;
-  };
-  const tex =
-    existing && options?.clone ? existing.clone() : loader.load(url, undefined, undefined, onTextureError);
+  const tex = base.clone();
   if (options?.smooth) {
     tex.magFilter = THREE.LinearFilter;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
@@ -91,10 +216,12 @@ export function loadPixelTexture(
   }
   tex.needsUpdate = true;
 
-  // Only cache clean default loads so cloned/repeated/smooth variants never poison shared callers.
-  if (!existing && isDefaultLoad) {
-    textureCache.set(url, tex);
+  let set = clonesByUrl.get(url);
+  if (!set) {
+    set = new Set();
+    clonesByUrl.set(url, set);
   }
+  set.add(tex);
   return tex;
 }
 
@@ -130,8 +257,6 @@ export class SpriteSheetAnimator {
     initialClip: string,
     opts?: { smooth?: boolean }
   ) {
-    // The cache original carries the sampling settings; the per-instance
-    // clone inherits them (filters are copied by texture.clone()).
     this.texture = loadPixelTexture(url, { clone: true, smooth: opts?.smooth });
     this.cols = cols;
     this.rows = rows;
@@ -157,8 +282,6 @@ export class SpriteSheetAnimator {
     const preserve = opts?.preservePhase === true && !reset;
     this.currentClip = clipName;
     if (preserve) {
-      // Carry the stride over between clips of equal frame layout (e.g. the
-      // dedicated left/right walk rows) so turns don't reset the gait.
       const frames = this.clips[clipName].frames;
       this.frameIndex = Math.min(this.frameIndex, frames - 1);
     } else {
@@ -203,10 +326,6 @@ export class SpriteSheetAnimator {
     }
   }
 
-  /**
-   * Releases this animator's cloned texture (each instance holds its own GPU
-   * upload, cloned from the shared module cache). Call on teardown.
-   */
   dispose() {
     disposeUnmanagedTexture(this.texture);
   }

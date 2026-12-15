@@ -1,9 +1,11 @@
 # PixelWorld
 
 An HD-2D developer portfolio you can walk around in. It's my bedroom rebuilt as a
-playable pixel diorama: move around, talk to Minchu the cat, open the filing
-cabinets for project dossiers, browse the bookshelf, or boot up the YATO-OS
-workstation (typewriter terminal + chrome-less in-world browser).
+playable pixel diorama: start with a lightweight pixel loading intro (Yato
+chasing Minchu along the progress bar with a Skip option), then explore on
+desktop or mobile (portrait & landscape), talk to Minchu the cat, open the
+filing cabinets for project dossiers, browse the bookshelf, or boot up the
+YATO-OS workstation (typewriter terminal + chrome-less in-world browser).
 
 **Live site:** <https://yatoyataro.github.io/PixelWorld/>
 
@@ -19,9 +21,9 @@ world renderer is hand-rolled on WebGL. Deployed to GitHub Pages from `main`.
 | WASD / arrow keys   | Move                |
 | Shift               | Run                 |
 | E / Enter           | Interact            |
-| Space / Enter       | Advance dialogue    |
-| Esc                 | Close modal         |
-| Touch stick + E     | Mobile controls     |
+| Space / Enter       | Advance dialogue / skip loading |
+| Esc                 | Close modal / skip loading      |
+| Touch stick + E     | Mobile controls (portrait & landscape) |
 
 ## Getting started
 
@@ -47,6 +49,7 @@ npm run dev
 | `npm run assets:minchu` | Validate and copy the native Minchu sprite sheet from `references/cairo-extracted/`                 |
 | `npm run assets:covers`  | Fetch manhwa/game covers and project preview images                                                |
 | `npm run assets:favicon` | Regenerate pixel-art `favicon.svg`, `favicon.png`, and `apple-touch-icon.png`                      |
+| `npm run assets:loading` | Extract the `192×72` loading-chase sprite strip (`loading-chase.png`) from untouched character sheets |
 | `npm run assets:all`  | sync + sprites + covers                                                                               |
 
 ## Asset pipeline

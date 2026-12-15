@@ -3,8 +3,17 @@ import {
   loadPixelTexture,
   disposeUnmanagedTexture,
   createMissingTextureCanvas,
+  isPixelTextureReady,
+  onPixelTextureReady,
 } from '../pixelTexture';
-import { loadPlayerAtlas, type AtlasFrame, type PlayerAtlas } from '../playerAtlas';
+import {
+  getCachedPlayerAtlas,
+  loadPlayerAtlas,
+  type AtlasFrame,
+  type PlayerAtlas,
+} from '../playerAtlas';
+
+const PLAYER_SHEET_URL = './assets/sprites/characters/player-sheet.png';
 
 export interface PlayerMoveTarget {
   x: number;
@@ -168,7 +177,7 @@ export class PlayerController {
     this.x = spawnX;
     this.z = this.depthLanes[this.laneIndex];
 
-    this.texture = loadPixelTexture('./assets/sprites/characters/player-sheet.png', { clone: true });
+    this.texture = loadPixelTexture(PLAYER_SHEET_URL, { clone: true });
     this.texture.wrapS = THREE.ClampToEdgeWrapping;
     this.texture.wrapT = THREE.ClampToEdgeWrapping;
 
@@ -200,36 +209,61 @@ export class PlayerController {
     this.group.add(this.mesh);
     this.group.position.set(this.x, 0, this.z);
 
-    loadPlayerAtlas()
-      .then((atlas) => {
+    this.sheetReady = isPixelTextureReady(PLAYER_SHEET_URL);
+    if (!this.sheetReady) {
+      this.unsubSheetReady = onPixelTextureReady(PLAYER_SHEET_URL, () => {
         if (this.disposed) return;
-        this.atlas = atlas;
-        this.mesh.visible = true;
-        this.applyCurrentFrame();
-      })
-      .catch((err) => {
-        if (this.disposed) return;
-        console.error('[PlayerController] Failed to load player-atlas.json — retrying once:', err);
-        this.retryTimer = window.setTimeout(() => {
-          this.retryTimer = undefined;
-          if (this.disposed) return;
-          loadPlayerAtlas()
-            .then((atlas) => {
-              if (this.disposed) return;
-              this.atlas = atlas;
-              this.mesh.visible = true;
-              this.applyCurrentFrame();
-            })
-            .catch((retryErr) => {
-              if (this.disposed) return;
-              console.error(
-                '[PlayerController] player-atlas.json unavailable — showing missing-texture fallback.',
-                retryErr
-              );
-              this.showMissingTextureFallback();
-            });
-        }, 1500);
+        this.sheetReady = true;
+        this.syncMeshVisibility();
       });
+    }
+
+    const cachedAtlas = getCachedPlayerAtlas();
+    if (cachedAtlas) {
+      this.atlas = cachedAtlas;
+      this.syncMeshVisibility();
+    } else {
+      loadPlayerAtlas()
+        .then((atlas) => {
+          if (this.disposed) return;
+          this.atlas = atlas;
+          this.syncMeshVisibility();
+        })
+        .catch((err) => {
+          if (this.disposed) return;
+          console.error('[PlayerController] Failed to load player-atlas.json — retrying once:', err);
+          this.retryTimer = window.setTimeout(() => {
+            this.retryTimer = undefined;
+            if (this.disposed) return;
+            loadPlayerAtlas()
+              .then((atlas) => {
+                if (this.disposed) return;
+                this.atlas = atlas;
+                this.syncMeshVisibility();
+              })
+              .catch((retryErr) => {
+                if (this.disposed) return;
+                console.error(
+                  '[PlayerController] player-atlas.json unavailable — showing missing-texture fallback.',
+                  retryErr
+                );
+                this.showMissingTextureFallback();
+              });
+          }, 1500);
+        });
+    }
+  }
+
+  private syncMeshVisibility() {
+    if (this.atlas && this.sheetReady) {
+      this.mesh.visible = true;
+      this.applyCurrentFrame();
+    }
+  }
+
+  playWelcomeHop() {
+    if (this.disposed || this.isMoving || this.actionTimer > 0 || !this.mesh.visible) return;
+    this.triggerInteract(undefined, undefined, true);
   }
 
   /**
@@ -239,6 +273,8 @@ export class PlayerController {
   private fallbackTexture?: THREE.CanvasTexture;
   private disposed = false;
   private retryTimer?: number;
+  private sheetReady = false;
+  private unsubSheetReady?: () => void;
 
   private showMissingTextureFallback() {
     const tex = new THREE.CanvasTexture(createMissingTextureCanvas());
@@ -559,6 +595,8 @@ export class PlayerController {
    */
   dispose() {
     this.disposed = true;
+    this.unsubSheetReady?.();
+    this.unsubSheetReady = undefined;
     if (this.retryTimer !== undefined) {
       window.clearTimeout(this.retryTimer);
       this.retryTimer = undefined;
