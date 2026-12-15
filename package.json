@@ -14,6 +14,7 @@
     "assets:covers": "node scripts/fetch-covers.mjs",
     "assets:favicon": "node scripts/generate-favicon.mjs",
     "assets:loading": "node scripts/generate-loading-chase.mjs",
+    "assets:games": "node scripts/build-game-atlases.mjs",
     "assets:all": "npm run assets:sync && npm run assets:sprites && npm run assets:covers",
     "verify": "node scripts/verify-assets.mjs",
     "test": "npm run verify",
