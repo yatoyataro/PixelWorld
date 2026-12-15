@@ -9,18 +9,51 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: 'pages'
+  group: 'pages-${{ github.ref }}'
   cancel-in-progress: false
 
 jobs:
-  build:
+  verify-pr:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    # Same environment as the Pages deploy so the build can read
-    # VITE_CV_API_URL from the environment's variables (Settings → Environments → github-pages).
+    env:
+      # PR checks run outside the protected github-pages environment and verify
+      # the graceful unconfigured CV-delivery fallback.
+      VITE_CV_API_URL: ''
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            workers/cv-mailer/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify local assets and sprites
+        run: npm run verify
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Type-check cv-mailer Worker
+        run: |
+          npm --prefix workers/cv-mailer ci
+          npm --prefix workers/cv-mailer exec tsc -- --noEmit
+
+  build:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # Same environment as the Pages deploy so main builds read
+    # VITE_CV_API_URL from Settings → Environments → github-pages.
     environment: github-pages
     env:
       VITE_CV_API_URL: ${{ vars.VITE_CV_API_URL }}
@@ -33,6 +66,9 @@ jobs:
         with:
           node-version: 22
           cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            workers/cv-mailer/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -49,13 +85,16 @@ jobs:
           npm --prefix workers/cv-mailer exec tsc -- --noEmit
 
       - name: Upload Pages artifact
-        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: './dist'
 
   deploy:
     if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

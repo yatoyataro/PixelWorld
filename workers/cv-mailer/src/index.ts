@@ -28,8 +28,11 @@ const ALLOWED_ORIGINS = new Set([
 
 const SENDER = 'Dwight <cv@dwight-yato.cv>';
 const ATTACHMENT_FILENAME = 'Dwight_CV.pdf';
+const MAX_BODY_BYTES = 4096;
 const RATELIMIT_MAX = 3;
 const RATELIMIT_TTL = 3600;
+const EMAIL_COOLDOWN_TTL = 600;
+const RESEND_TIMEOUT_MS = 10_000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function corsHeaders(origin: string | null): Record<string, string> {
@@ -37,6 +40,7 @@ function corsHeaders(origin: string | null): Record<string, string> {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
   };
   if (origin && ALLOWED_ORIGINS.has(origin)) {
     headers['Access-Control-Allow-Origin'] = origin;
@@ -44,15 +48,35 @@ function corsHeaders(origin: string | null): Record<string, string> {
   return headers;
 }
 
-function json(body: unknown, status: number, origin: string | null): Response {
+function json(
+  body: unknown,
+  status: number,
+  origin: string | null,
+  extraHeaders?: Record<string, string>
+): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(origin) },
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...corsHeaders(origin),
+      ...extraHeaders,
+    },
   });
 }
 
 function isValidEmail(email: string): boolean {
   return email.length <= 254 && EMAIL_RE.test(email);
+}
+
+/** Hashes recipient emails before writing KV cooldown keys so raw addresses are never persisted. */
+async function hashEmailKey(email: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email));
+  const bytes = new Uint8Array(digest);
+  let hex = '';
+  for (let i = 0; i < 12; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return `rl:email:${hex}`;
 }
 
 /** Base64 for arbitrary binary, built in explicit chunks so even large PDFs
@@ -73,23 +97,29 @@ function toBase64(buffer: ArrayBuffer): string {
 }
 
 async function sendViaResend(env: Env, payload: unknown): Promise<boolean> {
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${env.RESEND_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(payload),
-  });
-  if (res.ok) return true;
-  // Keep the detail in logs only — never echo API internals to the client.
-  const detail = await res.text().catch(() => '');
-  console.error(`[cv-mailer] Resend ${res.status}: ${detail.slice(0, 500)}`);
-  return false;
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
+    });
+    if (res.ok) return true;
+    // Keep the detail in logs only — never echo API internals to the client.
+    const detail = await res.text().catch(() => '');
+    console.error(`[cv-mailer] Resend ${res.status}: ${detail.slice(0, 500)}`);
+    return false;
+  } catch (err) {
+    console.error('[cv-mailer] Resend request failed:', err);
+    return false;
+  }
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const origin = request.headers.get('Origin');
 
     if (request.method === 'OPTIONS') {
@@ -104,12 +134,32 @@ export default {
       return json({ error: 'Origin not allowed.' }, 403, origin);
     }
 
-    let body: { email?: unknown; website?: unknown };
+    // Reject oversized bodies before reading/parsing JSON.
+    const declaredLen = Number(request.headers.get('Content-Length') || 0);
+    if (declaredLen > MAX_BODY_BYTES) {
+      return json({ error: 'Request payload too large.' }, 413, origin);
+    }
+
+    let rawText: string;
     try {
-      body = await request.json();
+      rawText = await request.text();
+    } catch {
+      return json({ error: 'Unable to read request body.' }, 400, origin);
+    }
+    if (rawText.length > MAX_BODY_BYTES) {
+      return json({ error: 'Request payload too large.' }, 413, origin);
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawText);
     } catch {
       return json({ error: 'Invalid JSON body.' }, 400, origin);
     }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return json({ error: 'Invalid JSON body.' }, 400, origin);
+    }
+    const body = parsed as { email?: unknown; website?: unknown };
 
     // Honeypot: pretend success so bots move on, but send nothing.
     if (typeof body.website === 'string' && body.website.trim() !== '') {
@@ -121,16 +171,38 @@ export default {
       return json({ error: 'Please provide a valid email address.' }, 400, origin);
     }
 
-    // Coarse per-IP rate limit in KV: 3 requests per rolling hour.
+    if (!env.RESEND_API_KEY?.trim()) {
+      console.error('[cv-mailer] RESEND_API_KEY secret is not configured.');
+      return json({ error: 'CV delivery is temporarily unavailable.' }, 503, origin);
+    }
+
+    // Coarse per-IP hourly limit + per-recipient 10-minute cooldown in KV.
+    // shortcut: KV get/put is eventually consistent across PoPs (~60s); upgrade to a Durable Object or Cloudflare Rate Limiting rule if abuse scales.
     const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
     const ratelimitKey = `ratelimit:${ip}`;
-    const previous = parseInt((await env.CV_STORAGE.get(ratelimitKey)) ?? '0', 10);
+    const emailCooldownKey = await hashEmailKey(email);
+
+    const [prevRaw, emailRecent] = await Promise.all([
+      env.CV_STORAGE.get(ratelimitKey),
+      env.CV_STORAGE.get(emailCooldownKey),
+    ]);
+    const previous = Number.parseInt(prevRaw ?? '0', 10) || 0;
     if (previous >= RATELIMIT_MAX) {
-      return json({ error: 'Too many requests. Try again in about an hour.' }, 429, origin);
+      return json(
+        { error: 'Too many requests. Try again in about an hour.' },
+        429,
+        origin,
+        { 'Retry-After': String(RATELIMIT_TTL) }
+      );
     }
-    await env.CV_STORAGE.put(ratelimitKey, String(previous + 1), {
-      expirationTtl: RATELIMIT_TTL,
-    });
+    if (emailRecent !== null) {
+      return json(
+        { error: 'A CV was just sent to that address. Please wait 10 minutes before requesting again.' },
+        429,
+        origin,
+        { 'Retry-After': String(EMAIL_COOLDOWN_TTL) }
+      );
+    }
 
     const pdfBuffer = await env.CV_STORAGE.get('cv.pdf', { type: 'arrayBuffer' });
     if (!pdfBuffer) {
@@ -145,7 +217,7 @@ export default {
       html:
         '<p>Hi there,</p>' +
         '<p>Thanks for your interest! Attached is my CV as <strong>Dwight_CV.pdf</strong>.</p>' +
-        '<p>If it doesn\'t show up within a few minutes, please check your spam folder.</p>' +
+        "<p>If it doesn't show up within a few minutes, please check your spam folder.</p>" +
         '<p>Best regards,<br />Dwight</p>',
       text:
         'Hi there,\n\n' +
@@ -158,20 +230,31 @@ export default {
       return json({ error: 'Failed to send the CV. Try again later.' }, 500, origin);
     }
 
-    // Optional owner notification — a failure here must not fail the request.
+    // Record rate limits & send optional owner notification in background via waitUntil
+    // so visitors get a snappy response and upstream 500s never burn KV writes or quota.
+    const bgWork: Array<Promise<unknown>> = [
+      env.CV_STORAGE.put(ratelimitKey, String(previous + 1), {
+        expirationTtl: RATELIMIT_TTL,
+      }),
+      env.CV_STORAGE.put(emailCooldownKey, '1', {
+        expirationTtl: EMAIL_COOLDOWN_TTL,
+      }),
+    ];
+
     const notify = env.NOTIFICATION_EMAIL?.trim();
     if (notify) {
-      try {
-        await sendViaResend(env, {
+      bgWork.push(
+        sendViaResend(env, {
           from: SENDER,
           to: [notify],
           subject: `CV request from ${email}`,
           text: `A visitor requested the CV.\n\nRequester: ${email}\nTime (UTC): ${new Date().toISOString()}`,
-        });
-      } catch (err) {
-        console.error('[cv-mailer] notification failed:', err);
-      }
+        }).catch((err) => {
+          console.error('[cv-mailer] notification failed:', err);
+        })
+      );
     }
+    ctx.waitUntil(Promise.allSettled(bgWork));
 
     return json({ ok: true }, 200, origin);
   },

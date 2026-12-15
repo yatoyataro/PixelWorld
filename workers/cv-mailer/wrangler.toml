@@ -12,3 +12,7 @@ NOTIFICATION_EMAIL = ""
 binding = "CV_STORAGE"
 # Created 2026-12-12 via `npx wrangler kv namespace create CV_STORAGE`.
 id = "00ff9677270c4340b76a6fdf9ee06f42"
+
+[observability]
+enabled = true
+head_sampling_rate = 1
